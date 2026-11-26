@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-// MARK: - 在线更新（OTA 清单：https://smartdash-ota.w.zood.org:8888/carlink/ios-version.json）
+// MARK: - 在线更新（OTA 平台清单：https://ota-dl.zood.org/ota/carlink-ios/ios-version.json）
 
 struct AppUpdateInfo: Codable, Equatable {
     let version: String
@@ -23,8 +23,11 @@ struct AppUpdateInfo: Codable, Equatable {
 
 @MainActor
 final class UpdateChecker: ObservableObject {
-    /// OTA 清单地址（与车机端同目录）
-    static let manifestURL = URL(string: "https://smartdash-ota.w.zood.org:8888/carlink/ios-version.json")!
+    /// OTA 清单地址：走 OTA 平台分发域（清单以静态文件形式存放在 carlink-ios 应用目录下，
+    /// 与 ipa 同域同目录，字段结构保持 version/build/ipaUrl/size/md5/changelog/date）
+    static let manifestURL = URL(string: "https://ota-dl.zood.org/ota/carlink-ios/ios-version.json")!
+    /// 兜底：旧 nginx/Lucky 通道（同一份结构）
+    static let legacyManifestURL = URL(string: "https://smartdash-ota.w.zood.org:8888/carlink/ios-version.json")!
 
     @Published var available: AppUpdateInfo?
     @Published var checking = false
@@ -69,6 +72,82 @@ final class UpdateChecker: ObservableObject {
         return false
     }
 
+    // MARK: - 清单解析（兼容平台 ios 段与旧扁平结构）
+
+    /// 平台清单里 versionCode 有时是数字、有时是字符串（如 "66"），两种都接受
+    private struct LenientString: Decodable {
+        let value: String
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let s = try? c.decode(String.self) { value = s }
+            else if let i = try? c.decode(Int.self) { value = String(i) }
+            else if let d = try? c.decode(Double.self) { value = String(Int(d)) }
+            else {
+                throw DecodingError.dataCorrupted(
+                    .init(codingPath: decoder.codingPath, debugDescription: "既不是字符串也不是数字"))
+            }
+        }
+    }
+
+    private struct ManifestIOS: Decodable {
+        let versionCode: LenientString?
+        let versionName: String?
+        let ipaUrl: String?
+        let changelog: String?
+        let size: Int64?
+        let md5: String?
+
+        var info: AppUpdateInfo? {
+            guard let url = ipaUrl, !url.isEmpty else { return nil }
+            let ver = (versionName?.isEmpty == false ? versionName! : nil) ?? versionCode?.value ?? ""
+            guard !ver.isEmpty else { return nil }
+            return AppUpdateInfo(version: ver, build: versionCode?.value, ipaUrl: url,
+                                 size: size, md5: md5, changelog: changelog, date: nil)
+        }
+    }
+
+    private struct Manifest: Decodable {
+        let ios: ManifestIOS?
+        // 旧扁平结构字段
+        let version: String?
+        let build: String?
+        let versionName: LenientString?
+        let versionCode: LenientString?
+        let ipaUrl: String?
+        let size: Int64?
+        let md5: String?
+        let changelog: String?
+        let date: String?
+
+        var info: AppUpdateInfo? {
+            // 优先扁平结构（本应用清单即此形态）；仅当没有 ipaUrl 时才读平台的 ios 段，
+            // 避免平台清单里被合并进来的其他 iOS 应用（ios 段为全局共享）覆盖本应用版本。
+            if let url = ipaUrl, !url.isEmpty {
+                let ver = version ?? versionName?.value ?? versionCode?.value ?? ""
+                guard !ver.isEmpty else { return nil }
+                return AppUpdateInfo(version: ver, build: build ?? versionCode?.value ?? versionName?.value,
+                                     ipaUrl: url, size: size, md5: md5, changelog: changelog, date: date)
+            }
+            return ios?.info
+        }
+    }
+
+    private static func fetchInfo(_ base: URL) async throws -> AppUpdateInfo {
+        var comps = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        comps?.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
+        guard let url = comps?.url else { throw APIError("清单地址无效") }
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw APIError("HTTP \((resp as? HTTPURLResponse)?.statusCode ?? -1)")
+        }
+        let manifest = try JSONDecoder().decode(Manifest.self, from: data)
+        guard let info = manifest.info else { throw APIError("清单缺少 ipaUrl 或版本号") }
+        return info
+    }
+
     /// 拉取清单并比较版本
     /// - Parameter silent: 静默模式（启动自动检查）：无更新/已忽略时不提示，失败不报错
     func check(silent: Bool) async {
@@ -76,17 +155,12 @@ final class UpdateChecker: ObservableObject {
         checking = true
         defer { checking = false }
         do {
-            var comps = URLComponents(url: Self.manifestURL, resolvingAgainstBaseURL: false)
-            comps?.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
-            guard let url = comps?.url else { throw APIError("清单地址无效") }
-            var req = URLRequest(url: url)
-            req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-
-            let (data, resp) = try await Self.session.data(for: req)
-            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                throw APIError("HTTP \((resp as? HTTPURLResponse)?.statusCode ?? -1)")
+            var info: AppUpdateInfo
+            do {
+                info = try await Self.fetchInfo(Self.manifestURL)
+            } catch {
+                info = try await Self.fetchInfo(Self.legacyManifestURL)
             }
-            let info = try JSONDecoder().decode(AppUpdateInfo.self, from: data)
 
             // 版本号更大，或同版本号但 build 更高，都算有更新
             let newerVersion = Self.isNewer(info.version, than: Self.currentVersion)

@@ -148,7 +148,7 @@ struct ConnDiagnosticsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("排查指引")
                 .font(.system(size: 12, weight: .bold))
-            Text("先点上方「开始自检」，会依次请求 /api/info、/api/volumes、/web 并写进日志。\n① 若 Safari 能开 http://车机IP:8080/web 但自检① /api/info 失败 → 多为 iOS「本地网络」权限被拒（设置 → 隐私与安全性 → 本地网络 → CarLink）。\n② 若自检①失败但日志里是 HTTP 错误并带原始响应 → 车机端版本旧/字段缺失，把日志发开发者。\n③ ERR 行的 domain/code 是定位关键：-1004 端口未开、-1002 IP 错、超时=网络不通或权限被拒。")
+            Text("先点上方「开始自检」，会依次请求 /api/info、/api/volumes、/web 并写进日志。\n① 若 Safari 能开 http://车机IP:8080/web 但自检① /api/info 失败 → 多为 iOS「本地网络」权限被拒（设置 → 隐私与安全性 → 本地网络 → CarLink）。\n② 若自检①失败但日志里是 HTTP 错误并带原始响应 → 车机端版本旧/字段缺失，把日志发开发者。\n③ ERR 行的 domain/code 是定位关键：-1004 端口未开、-1002 IP 错、超时=网络不通或权限被拒。\n④ -1022 且毫秒级失败 = 被 iOS ATS 拦截明文 http（该 IP 段未在 Info.plist 放行，Tailscale/100.64 段常见）；Safari 能打开即证实，需升级 App。")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }
