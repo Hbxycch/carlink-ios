@@ -471,6 +471,8 @@ struct DeviceStatusView: View {
 private struct AppTarget {
     let packageName: String
     let name: String
+    /// 系统应用：卸载只对当前用户生效，不影响系统分区文件
+    var isSystem: Bool = false
 }
 
 /// 已安装应用列表的范围（对应车机端 /api/device/apps?scope=，v1.1.35+）
@@ -498,6 +500,10 @@ struct DeviceAppsView: View {
     @State private var toast: String?
     @State private var showStopConfirm = false
     @State private var stopTarget = AppTarget(packageName: "", name: "")
+    @State private var showUninstallConfirm = false
+    @State private var uninstallTarget = AppTarget(packageName: "", name: "")
+    /// 卸载成功的包名 → 是否为系统应用（本地先从列表移除，避免为一行去重拉整表）
+    @State private var removed: [String: Bool] = [:]
     /// 切换范围后现取的响应（含系统应用明细）
     @State private var scopeData: [String: Any]?
     @State private var scope: AppScope = .user
@@ -507,11 +513,16 @@ struct DeviceAppsView: View {
     private var supported: Bool { conn.carInfo?.appControl == true }
     /// 车机端 v1.1.35+ 才支持按 scope 列出系统应用
     private var scopeSupported: Bool { conn.carInfo?.appScope == true }
+    /// 车机端 v1.1.36+ 才支持远程卸载
+    private var uninstallSupported: Bool { conn.carInfo?.appUninstall == true }
     private let selfPackage = "com.zood.carlink"
 
     private var payload: [String: Any]? { scopeData ?? apps }
     private var allApps: [[String: Any]] {
-        (payload?["apps"] as? [[String: Any]]) ?? []
+        ((payload?["apps"] as? [[String: Any]]) ?? []).filter {
+            guard let p = $0["package"] as? String else { return true }
+            return removed[p] == nil
+        }
     }
     private var filtered: [[String: Any]] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -558,9 +569,7 @@ struct DeviceAppsView: View {
             } header: {
                 Text(listHeaderText)
             } footer: {
-                Text(supported
-                     ? "启动通过车机本地 ADB 回环拉起应用主界面；关闭为强制停止（force-stop），会中断该应用正在运行的任务。CarLink 自身不允许关闭，以免中断连接。"
-                     : "需要车机端 v1.1.31 及以上版本才支持启动 / 关闭应用，请先升级车机端。")
+                Text(footerText)
             }
         }
         .listStyle(.insetGrouped)
@@ -590,14 +599,24 @@ struct DeviceAppsView: View {
         } message: {
             Text("将强制停止「\(stopTarget.name)」，它正在运行的任务会被中断。")
         }
+        .alert("卸载应用？", isPresented: $showUninstallConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("卸载", role: .destructive) {
+                perform("uninstall", target: uninstallTarget)
+            }
+        } message: {
+            Text(uninstallMessage)
+        }
     }
 
     private var sysCount: Int {
-        (payload?["systemCount"] as? NSNumber)?.intValue ?? 0
+        let raw = (payload?["systemCount"] as? NSNumber)?.intValue ?? 0
+        return max(0, raw - removed.values.filter { $0 }.count)
     }
 
     private var userCount: Int {
-        (payload?["userCount"] as? NSNumber)?.intValue ?? 0
+        let raw = (payload?["userCount"] as? NSNumber)?.intValue ?? 0
+        return max(0, raw - removed.values.filter { !$0 }.count)
     }
 
     private var scopeTitle: String {
@@ -615,6 +634,28 @@ struct DeviceAppsView: View {
     private var emptyText: String {
         if scope == .user { return "没有匹配的应用" }
         return scopeSupported ? "没有匹配的系统应用" : "车机端 v1.1.35+ 才支持列出系统应用"
+    }
+
+    private var footerText: String {
+        if !supported {
+            return "需要车机端 v1.1.31 及以上版本才支持启动 / 关闭应用，请先升级车机端。"
+        }
+        let base = "启动走车机本地 ADB 回环拉起主界面；关闭为强制停止（force-stop），会中断该应用正在运行的任务；"
+        if uninstallSupported {
+            return base + "卸载不可撤销——用户应用整包删除，系统应用仅从当前用户卸载（可恢复出厂回滚）。"
+                 + "车机核心组件与 CarLink 自身不允许卸载，以免桌面 / 设置失效或连接中断。"
+        }
+        return base + "CarLink 自身不允许关闭，以免中断连接。车机端升级到 v1.1.36 后支持卸载。"
+    }
+
+    private var uninstallMessage: String {
+        if uninstallTarget.isSystem {
+            return "「\(uninstallTarget.name)」是系统应用：将从当前用户卸载（桌面不再显示、不再开机自启），"
+                 + "系统分区文件不被删除，恢复出厂设置或 pm install-existing 可回滚。"
+                 + "若该应用被桌面或其它系统组件依赖，相关功能会失效。"
+        }
+        return "将删除「\(uninstallTarget.name)」（\(uninstallTarget.packageName)）及其全部数据，"
+             + "此操作不可撤销，需要重新安装 APK 才能恢复。"
     }
 
     /// 切换范围后向车机重新取列表（老车机忽略 scope，返回仍是用户应用，这里不覆盖已缓存的结果）
@@ -647,6 +688,7 @@ struct DeviceAppsView: View {
         let pkg = (a["package"] as? String) ?? ""
         let name = (a["name"] as? String) ?? pkg
         let isSelf = pkg == selfPackage
+        let isSystem = (a["system"] as? Bool) == true
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Image(systemName: "app")
@@ -661,7 +703,7 @@ struct DeviceAppsView: View {
                         .padding(.vertical, 1)
                         .background(Capsule().fill(Color.green.opacity(0.14)))
                 }
-                if (a["system"] as? Bool) == true {
+                if isSystem {
                     Text("系统")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -695,19 +737,28 @@ struct DeviceAppsView: View {
             .foregroundStyle(.secondary)
 
             if supported {
-                HStack(spacing: 16) {
+                HStack(spacing: 14) {
                     Button {
                         perform("start", target: AppTarget(packageName: pkg, name: name))
                     } label: {
                         Label("启动", systemImage: "play.fill")
                     }
                     Button(role: .destructive) {
-                        stopTarget = AppTarget(packageName: pkg, name: name)
+                        stopTarget = AppTarget(packageName: pkg, name: name, isSystem: isSystem)
                         showStopConfirm = true
                     } label: {
                         Label("关闭", systemImage: "stop.fill")
                     }
                     .disabled(isSelf)
+                    if uninstallSupported {
+                        Button(role: .destructive) {
+                            uninstallTarget = AppTarget(packageName: pkg, name: name, isSystem: isSystem)
+                            showUninstallConfirm = true
+                        } label: {
+                            Label("卸载", systemImage: "trash")
+                        }
+                        .disabled(isSelf)
+                    }
                     if busyPackage == pkg {
                         ProgressView().scaleEffect(0.75)
                     }
@@ -732,16 +783,28 @@ struct DeviceAppsView: View {
         Task {
             defer { busyPackage = nil }
             do {
-                let r = try await api.controlApp(packageName: target.packageName, action: action)
+                let r = try await api.controlApp(packageName: target.packageName, action: action,
+                                                 confirm: action == "uninstall")
                 if let ok = r["ok"] as? Bool, ok {
-                    flash((r["message"] as? String)
-                          ?? (action == "start" ? "已启动 \(target.name)" : "已关闭 \(target.name)"))
+                    if action == "uninstall" {
+                        // 先本地摘掉这一行，失败时用户还能在原位置重试
+                        removed[target.packageName] = target.isSystem
+                    }
+                    flash((r["message"] as? String) ?? defaultMessage(action, target))
                 } else {
                     flash((r["error"] as? String) ?? (r["message"] as? String) ?? "操作失败")
                 }
             } catch {
                 flash((error as? APIError)?.message ?? error.localizedDescription)
             }
+        }
+    }
+
+    private func defaultMessage(_ action: String, _ target: AppTarget) -> String {
+        switch action {
+        case "start": return "已启动 \(target.name)"
+        case "stop": return "已关闭 \(target.name)"
+        default: return "已卸载 \(target.name)"
         }
     }
 

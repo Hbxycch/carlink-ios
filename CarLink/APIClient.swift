@@ -342,15 +342,17 @@ final class APIClient {
         try Self.checkHTTP(resp, body: data)
     }
 
-    /// 远程启动 / 关闭车机上的应用（车机端 v1.1.31+）。
-    /// 车机端走本地 root adbd 回环执行 monkey / am force-stop，返回 ok + message + output。
-    func controlApp(packageName: String, action: String) async throws -> [String: Any] {
+    /// 远程启动 / 关闭 / 卸载车机上的应用（车机端 v1.1.31+，卸载需 v1.1.36+）。
+    /// 车机端走本地 root adbd 回环执行 monkey / am force-stop / pm uninstall，
+    /// 返回 ok + message + output；卸载必须带 confirm，车机端会再校验一次。
+    func controlApp(packageName: String, action: String, confirm: Bool = false) async throws -> [String: Any] {
         var req = URLRequest(url: url("/api/device/app/control"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.timeoutInterval = 20
-        req.httpBody = try JSONSerialization.data(withJSONObject:
-                                                    ["package": packageName, "action": action])
+        req.timeoutInterval = action == "uninstall" ? 45 : 20
+        var body: [String: Any] = ["package": packageName, "action": action]
+        if confirm { body["confirm"] = true }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await session.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode == 404 {
             throw APIError("车机端不支持应用启动/关闭，请先升级到 v1.1.31")
