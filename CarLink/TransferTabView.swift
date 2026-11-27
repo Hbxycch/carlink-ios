@@ -141,7 +141,7 @@ struct TransferTabView: View {
             .animation(.easeInOut(duration: 0.18), value: screenToast)
             .fullScreenCover(item: $previewShot) { shot in
                 ScreenShotFullscreen(shot: shot) {
-                    // 全屏里点「重截」：就地刷新大图，同时让退出后的结果卡也是新图
+                    // 全屏里点「截图」：就地刷新大图，同时让退出后的结果卡也是新图
                     let r = try await fetchShot()
                     screenPhase = .done(r)
                     return r
@@ -235,6 +235,9 @@ struct TransferTabView: View {
     private func screenResult(_ r: ScreenShotResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
+                // 车机画面是 2:1，全屏预览默认横屏：先转屏再 present，
+                // 避免 cover 出现后再转一次（那样会看到布局抖一下）
+                OrientationLock.shared.set(.landscape)
                 previewShot = r
             } label: {
                 Image(uiImage: r.image)
@@ -299,7 +302,7 @@ struct TransferTabView: View {
                 Button {
                     captureScreen()
                 } label: {
-                    Label("重截", systemImage: "arrow.clockwise")
+                    Label("截图", systemImage: "camera")
                 }
                 .font(.subheadline)
             }
@@ -323,7 +326,7 @@ struct TransferTabView: View {
         }
     }
 
-    /// 单次现场截屏：传输页与全屏预览里的「重截」共用
+    /// 单次现场截屏：传输页与全屏预览里的「截图」共用
     private func fetchShot() async throws -> ScreenShotResult {
         guard let api = conn.client else {
             throw NSError(domain: "CarLink", code: -1,
@@ -655,13 +658,13 @@ struct DownloadRow: View {
 
 // MARK: - 车机截图全屏预览
 //
-// 传输 Tab 里点截图缩略图直接进这里：默认竖屏整屏看图，
-// 想看细节可点底部「横屏」按钮切换方向（退出自动恢复竖屏），
-// 支持双击 / 捏合放大、放大后拖动，单击收起工具栏。
+// 进入即横屏全屏（车机画面 2:1，横屏才满幅）：左上关闭 + 参数，右上自动截图，
+// 底部居中三键（保存到相册 · 分享 · 截图，截图固定末位），右下角横竖屏切换。
+// 支持双击 / 捏合放大、放大后拖动，单击收起工具栏；退出恢复竖屏。
 
 private struct ScreenShotFullscreen: View {
     let shot: ScreenShotResult
-    /// 重新截取一张车机屏幕；全屏里的「重截」按钮调用
+    /// 重新截取一张车机屏幕；全屏里的「截图」按钮调用
     let capture: () async throws -> ScreenShotResult
 
     @Environment(\.dismiss) private var dismiss
@@ -673,9 +676,9 @@ private struct ScreenShotFullscreen: View {
     @State private var showChrome = true
     @State private var landscape = false
     @State private var toast: String?
-    /// 全屏内重截后的新图（不改动 previewShot，避免 fullScreenCover 重建）
+    /// 全屏内截图后的新图（不改动 previewShot，避免 fullScreenCover 重建）
     @State private var refreshed: ScreenShotResult?
-    /// 手动重截 / 自动连拍共用的忙标志，避免两张截图并发
+    /// 手动截图 / 自动连拍共用的忙标志，避免两张截图并发
     @State private var busy = false
 
     // MARK: 自动截图
@@ -725,12 +728,13 @@ private struct ScreenShotFullscreen: View {
             await autoRun()
         }
         .onAppear {
-            // 默认竖屏，是否转横屏交给底部按钮
-            DispatchQueue.main.async { OrientationLock.shared.set(.portrait) }
+            // 进入即横屏全屏：车机画面 2:1，横屏才满幅；退出统一恢复竖屏
+            landscape = true
+            DispatchQueue.main.async { OrientationLock.shared.set(.landscape) }
         }
         .onDisappear {
             stopAuto()
-            // 连拍/重截期间产生的临时图只留当前展示这张，退出后结果卡还要用它分享、存相册
+            // 连拍/截图期间产生的临时图只留当前展示这张，退出后结果卡还要用它分享、存相册
             ScreenShotTempStore.shared.trim(keeping: [display.fileURL], keep: 1)
             OrientationLock.shared.set(.portrait)
         }
@@ -768,100 +772,156 @@ private struct ScreenShotFullscreen: View {
                         .minimumScaleFactor(0.8)
                 }
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
 
-                Button {
-                    toggleZoom()
-                } label: {
-                    Image(systemName: scale > 1.01
-                          ? "arrow.down.right.and.arrow.up.left"
-                          : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Color.white.opacity(0.18)))
-                }
-                .accessibilityLabel(scale > 1.01 ? "还原大小" : "放大")
+                // 右上角只放「自动截图」：它是看图时最需要反复开关的，
+                // 放大 / 还原改由双击与捏合承担，这一角才腾得出来
+                autoControl
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
 
             Spacer(minLength: 0)
 
-            if autoSeconds > 0 { autoStatusBar }
+            bottomBar
+        }
+    }
 
-            HStack(spacing: 16) {
-                Button {
-                    save()
-                } label: {
-                    Label("保存到相册", systemImage: "square.and.arrow.down")
-                }
-                ShareLink(item: display.fileURL) {
-                    Label("分享", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    recapture()
-                } label: {
-                    if busy {
-                        ProgressView()
-                            .tint(.white)
-                            .frame(width: 26)
-                    } else {
-                        Label("重截", systemImage: "arrow.clockwise")
-                    }
-                }
-                .disabled(busy)
-                .accessibilityLabel("重新截取车机屏幕")
-                Button {
-                    toggleOrientation()
-                } label: {
-                    Label(landscape ? "竖屏" : "横屏",
-                          systemImage: landscape ? "rotate.left" : "rotate.right")
-                }
-                .accessibilityLabel(landscape ? "切回竖屏" : "切换横屏")
-
-                Menu {
-                    Section("自动截图间隔") {
-                        ForEach([2, 3, 5, 10], id: \.self) { s in
-                            Button {
-                                startAuto(s)
-                            } label: {
-                                if autoSeconds == s {
-                                    Label("每 \(s) 秒", systemImage: "checkmark")
-                                } else {
-                                    Text("每 \(s) 秒")
-                                }
+    /// 右上角：自动截图胶囊（运行中变绿）+ 下方状态行
+    private var autoControl: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Menu {
+                Section("自动截图间隔") {
+                    ForEach(Self.autoIntervals, id: \.self) { s in
+                        Button {
+                            startAuto(s)
+                        } label: {
+                            if autoSeconds == s {
+                                Label("每 \(s) 秒", systemImage: "checkmark")
+                            } else {
+                                Text("每 \(s) 秒")
                             }
                         }
                     }
-                    Button {
-                        autoSave.toggle()
-                    } label: {
-                        Label(autoSave ? "自动保存：开" : "自动保存：关",
-                              systemImage: autoSave ? "checkmark.square" : "square")
-                    }
-                    if autoSeconds > 0 {
-                        Button("停止自动截图", role: .destructive) {
-                            stopAuto()
-                        }
-                    }
-                } label: {
-                    Label(autoSeconds > 0 ? "\(autoSeconds)s" : "自动",
-                          systemImage: autoSeconds > 0 ? "timer.circle.fill" : "timer")
                 }
-                .accessibilityLabel("自动截图设置")
+                Button {
+                    autoSave.toggle()
+                } label: {
+                    Label(autoSave ? "自动保存：开" : "自动保存：关",
+                          systemImage: autoSave ? "checkmark.square" : "square")
+                }
+                if autoSeconds > 0 {
+                    Button("停止自动截图", role: .destructive) {
+                        stopAuto()
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: autoSeconds > 0 ? "timer.circle.fill" : "timer")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(autoSeconds > 0 ? "自动 · \(autoSeconds)s" : "自动")
+                        .font(.footnote.weight(.medium))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(autoSeconds > 0
+                                           ? Color.green.opacity(0.26)
+                                           : Color.white.opacity(0.14)))
+                .overlay(Capsule().stroke(Color.white.opacity(autoSeconds > 0 ? 0.3 : 0.16),
+                                          lineWidth: 0.5))
             }
-            .font(.footnote.weight(.medium))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .foregroundStyle(.white)
-            .tint(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .background(Capsule().fill(Color.black.opacity(0.6)))
-            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
-            .padding(.bottom, 10)
+            .accessibilityLabel("自动截图设置")
+
+            if autoSeconds > 0 { autoStatusInline }
         }
+    }
+
+    /// 连拍状态行：已拍张数 + 下一张倒计时（长间隔用 mm:ss，如「下次 0:48」）
+    private var autoStatusInline: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Color.green)
+                    .frame(width: 5, height: 5)
+                Text("已拍 \(autoCount) 张 · \(nextText(ctx.date))")
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1)
+            }
+            .padding(.trailing, 3)
+        }
+    }
+
+    /// 底部：居中工具条（保存 · 分享 · 截图）+ 左下提示 + 右下横竖屏切换
+    private var bottomBar: some View {
+        ZStack {
+            toolbar
+            HStack(spacing: 12) {
+                // 竖屏时宽度不够，提示语让位（工具条要保证居中不被挤）
+                if landscape {
+                    Text("双击缩放 · 单击收起工具栏")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.3))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                orientationButton
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 14) {
+            Button {
+                save()
+            } label: {
+                Label("保存到相册", systemImage: "square.and.arrow.down")
+            }
+            ShareLink(item: display.fileURL) {
+                Label("分享", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                recapture()
+            } label: {
+                if busy {
+                    ProgressView()
+                        .tint(.white)
+                        .frame(width: 26)
+                } else {
+                    Label("截图", systemImage: "camera")
+                        .foregroundStyle(CL.blue)
+                }
+            }
+            .disabled(busy)
+            .accessibilityLabel("重新截取车机屏幕")
+        }
+        .font(.footnote.weight(.medium))
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .foregroundStyle(.white)
+        .tint(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(Color.black.opacity(0.62)))
+        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+    }
+
+    private var orientationButton: some View {
+        Button {
+            toggleOrientation()
+        } label: {
+            Image(systemName: landscape ? "rotate.left" : "rotate.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(Color.white.opacity(0.16)))
+                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.5))
+        }
+        .accessibilityLabel(landscape ? "切换竖屏" : "切换横屏")
     }
 
     // MARK: 手势
@@ -919,7 +979,7 @@ private struct ScreenShotFullscreen: View {
         withAnimation(.easeInOut(duration: 0.16)) { showChrome.toggle() }
     }
 
-    /// 默认竖屏，由用户点「横屏」主动切换；退出时统一恢复竖屏
+    /// 右下角方向切换：进入默认横屏，切竖屏只影响当前页，退出时统一恢复竖屏
     private func toggleOrientation() {
         landscape.toggle()
         OrientationLock.shared.set(landscape ? .landscape : .portrait)
@@ -955,48 +1015,17 @@ private struct ScreenShotFullscreen: View {
 
     // MARK: - 自动截图（按间隔连拍）
 
-    /// 连拍状态条：显示间隔、已截张数、下一张倒计时与停止按钮
-    private var autoStatusBar: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-            HStack(spacing: 7) {
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 6, height: 6)
-                Text("自动 · 每 \(autoSeconds)s · 已 \(autoCount) 张")
-                    .font(.caption2.weight(.semibold))
-                    .lineLimit(1)
-                if autoSave {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.caption2)
-                }
-                Spacer(minLength: 4)
-                Text(nextText(ctx.date))
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.82))
-                    .lineLimit(1)
-                Button {
-                    stopAuto()
-                } label: {
-                    Image(systemName: "stop.circle.fill")
-                        .font(.system(size: 17))
-                }
-                .accessibilityLabel("停止自动截图")
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(autoSave ? Color.green.opacity(0.26) : Color.white.opacity(0.14)))
-            .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.5))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-        }
-    }
+    /// 自动截图可选间隔（秒）。30 / 60 用于长时间盯屏（导航、倒车、故障复现），
+    /// 状态行的倒计时超过 60s 时改用 mm:ss，避免「下次 55s」这种看不出进度的读数
+    static let autoIntervals = [2, 3, 5, 10, 30, 60]
 
     private func nextText(_ now: Date) -> String {
         if busy { return "截取中…" }
         guard let t = autoNextAt else { return "准备中…" }
-        return "下一张 \(max(0, Int(ceil(t.timeIntervalSince(now)))))s"
+        let left = max(0, Int(ceil(t.timeIntervalSince(now))))
+        return "下次 " + (left >= 60
+                         ? String(format: "%d:%02d", left / 60, left % 60)
+                         : "\(left)s")
     }
 
     private func startAuto(_ seconds: Int) {
