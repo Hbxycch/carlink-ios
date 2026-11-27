@@ -128,7 +128,7 @@ jobs:
           {
             "version": "${VER}",
             "build": "${BUILD}",
-            "ipaUrl": "https://smartdash-ota.w.zood.org:8888/carlink/CarLink-v${VER}-unsigned.ipa",
+            "ipaUrl": "https://raw.githubusercontent.com/Hbxycch/carlink-ios/dist/CarLink-v${VER}-unsigned.ipa",
             "size": ${SIZE},
             "md5": "${MD5}",
             "changelog": "${CHANGELOG}",
