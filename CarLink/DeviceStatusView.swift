@@ -473,6 +473,19 @@ private struct AppTarget {
     let name: String
 }
 
+/// 已安装应用列表的范围（对应车机端 /api/device/apps?scope=，v1.1.35+）
+private enum AppScope: String, CaseIterable, Identifiable {
+    case user, system, all
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .user: return "用户"
+        case .system: return "系统"
+        case .all: return "全部"
+        }
+    }
+}
+
 struct DeviceAppsView: View {
     /// 原始 /api/device/apps 字典
     let apps: [String: Any]?
@@ -485,13 +498,20 @@ struct DeviceAppsView: View {
     @State private var toast: String?
     @State private var showStopConfirm = false
     @State private var stopTarget = AppTarget(packageName: "", name: "")
+    /// 切换范围后现取的响应（含系统应用明细）
+    @State private var scopeData: [String: Any]?
+    @State private var scope: AppScope = .user
+    @State private var loadingScope = false
 
     /// 车机端 v1.1.31+ 才有 /api/device/app/control
     private var supported: Bool { conn.carInfo?.appControl == true }
+    /// 车机端 v1.1.35+ 才支持按 scope 列出系统应用
+    private var scopeSupported: Bool { conn.carInfo?.appScope == true }
     private let selfPackage = "com.zood.carlink"
 
+    private var payload: [String: Any]? { scopeData ?? apps }
     private var allApps: [[String: Any]] {
-        (apps?["apps"] as? [[String: Any]]) ?? []
+        (payload?["apps"] as? [[String: Any]]) ?? []
     }
     private var filtered: [[String: Any]] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -504,20 +524,43 @@ struct DeviceAppsView: View {
 
     var body: some View {
         List {
+            if scopeSupported {
+                Section {
+                    Picker("应用范围", selection: $scope) {
+                        ForEach(AppScope.allCases) { s in
+                            Text(s.title).tag(s)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: scope) { s in
+                        Task { await loadScope(s) }
+                    }
+                } footer: {
+                    Text("「系统」列出 ROM 预装应用（数量较多，主要用于查包名与停用后台服务）。")
+                }
+            }
+
             Section {
                 ForEach(filtered.indices, id: \.self) { i in
                     appRow(filtered[i])
                 }
                 if filtered.isEmpty {
-                    Text("没有匹配的应用")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    if loadingScope {
+                        HStack(spacing: 8) {
+                            ProgressView().scaleEffect(0.8)
+                            Text("读取中…").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text(emptyText)
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
             } header: {
-                Text("用户应用 \(allApps.count) 个 · 系统应用 \(sysCount) 个")
+                Text(listHeaderText)
             } footer: {
                 Text(supported
-                     ? "启动通过车机本地 ADB 回环拉起应用主界面；关闭为强制停止（force-stop），会中断该应用正在运行的任务。CarLink 自身不允许关闭，以免中断连接。系统应用只统计不列明细。"
-                     : "需要车机端 v1.1.31 及以上版本才支持启动 / 关闭应用，请先升级车机端。系统应用只统计不列明细。")
+                     ? "启动通过车机本地 ADB 回环拉起应用主界面；关闭为强制停止（force-stop），会中断该应用正在运行的任务。CarLink 自身不允许关闭，以免中断连接。"
+                     : "需要车机端 v1.1.31 及以上版本才支持启动 / 关闭应用，请先升级车机端。")
             }
         }
         .listStyle(.insetGrouped)
@@ -550,7 +593,53 @@ struct DeviceAppsView: View {
     }
 
     private var sysCount: Int {
-        (apps?["systemCount"] as? NSNumber)?.intValue ?? 0
+        (payload?["systemCount"] as? NSNumber)?.intValue ?? 0
+    }
+
+    private var userCount: Int {
+        (payload?["userCount"] as? NSNumber)?.intValue ?? 0
+    }
+
+    private var scopeTitle: String {
+        switch scope {
+        case .user: return "用户应用"
+        case .system: return "系统应用"
+        case .all: return "全部应用"
+        }
+    }
+
+    private var listHeaderText: String {
+        "\(scopeTitle) \(allApps.count) 个 · 用户 \(userCount) · 系统 \(sysCount)"
+    }
+
+    private var emptyText: String {
+        if scope == .user { return "没有匹配的应用" }
+        return scopeSupported ? "没有匹配的系统应用" : "车机端 v1.1.35+ 才支持列出系统应用"
+    }
+
+    /// 切换范围后向车机重新取列表（老车机忽略 scope，返回仍是用户应用，这里不覆盖已缓存的结果）
+    private func loadScope(_ s: AppScope) async {
+        // 用户应用页直接用上层已取的缓存，避免每次切回都多打一次请求
+        if s == .user {
+            scopeData = nil
+            return
+        }
+        guard scopeSupported, let api = conn.client else { return }
+        loadingScope = true
+        defer { loadingScope = false }
+        do {
+            let d = try await api.deviceAppsDict(scope: s.rawValue)
+            // 车机未识别 scope 时会漏掉 scope 回显，此时给空列表，避免把用户列表顶到「系统」页
+            let echoed = (d["scope"] as? String) ?? "user"
+            if echoed == s.rawValue {
+                scopeData = d
+            } else {
+                scopeData = ["apps": [[String: Any]](), "scope": s.rawValue,
+                             "userCount": userCount, "systemCount": sysCount]
+            }
+        } catch {
+            flash((error as? APIError)?.message ?? "读取应用列表失败")
+        }
     }
 
     @ViewBuilder
@@ -571,6 +660,14 @@ struct DeviceAppsView: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(Color.green.opacity(0.14)))
+                }
+                if (a["system"] as? Bool) == true {
+                    Text("系统")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.secondary.opacity(0.14)))
                 }
                 Spacer()
                 Text((a["versionName"] as? String) ?? "")

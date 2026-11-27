@@ -186,16 +186,19 @@ final class APIClient {
         try await getJSONDict("/api/device/info")
     }
 
-    func deviceAppsDict() async throws -> [String: Any] {
-        try await getJSONDict("/api/device/apps")
+    /// - Parameter scope: user（默认）/ system / all，需车机端 v1.1.35+；老版本会忽略该参数
+    func deviceAppsDict(scope: String? = nil) async throws -> [String: Any] {
+        var q: [String: String] = [:]
+        if let scope { q["scope"] = scope }
+        return try await getJSONDict("/api/device/apps", query: q)
     }
 
     func devicePeripheralsDict() async throws -> [String: Any] {
         try await getJSONDict("/api/device/peripherals")
     }
 
-    private func getJSONDict(_ path: String) async throws -> [String: Any] {
-        let (data, resp) = try await session.data(from: url(path))
+    private func getJSONDict(_ path: String, query: [String: String] = [:]) async throws -> [String: Any] {
+        let (data, resp) = try await session.data(from: url(path, query: query))
         try Self.checkHTTP(resp)
         guard let d = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw APIError("响应格式错误")
