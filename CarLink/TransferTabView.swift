@@ -690,6 +690,22 @@ private struct ScreenShotFullscreen: View {
     @State private var autoNextAt: Date?
     @State private var autoSave = false
     @State private var autoFailStreak = 0
+    /// 熄屏暂停连拍期间记住的间隔，唤醒后原样续上
+    @State private var resumeSeconds: Int?
+
+    // MARK: 熄屏
+    /// 熄屏方案（跟随系统 / 常亮 / 30s / 1min / 5min）
+    @State private var sleepPlan: SleepPlan = .follow
+    /// 每次改方案 +1，驱动 .task(id:) 重启倒计时
+    @State private var sleepSession = 0
+    @State private var sleepDeadline: Date?
+    /// true = 已进入黑屏状态
+    @State private var slept = false
+    @State private var showSleepPanel = false
+    /// 熄屏时暂停连拍
+    @State private var pauseAutoOnSleep = true
+    /// 进入本页前的系统亮度，唤醒时原样恢复
+    @State private var savedBrightness: CGFloat = -1
 
     private var display: ScreenShotResult { refreshed ?? shot }
 
@@ -708,6 +724,8 @@ private struct ScreenShotFullscreen: View {
                 .onTapGesture { toggleChrome() }
 
             if showChrome { chrome }
+
+            if slept { sleepOverlay }
         }
         .statusBarHidden(true)
         .overlay(alignment: .bottom) {
@@ -723,17 +741,34 @@ private struct ScreenShotFullscreen: View {
             }
         }
         .animation(.easeInOut(duration: 0.18), value: toast)
+        .sheet(isPresented: $showSleepPanel) {
+            SleepPlanSheet(plan: $sleepPlan,
+                           pauseAuto: $pauseAutoOnSleep,
+                           autoRunning: autoSeconds > 0,
+                           onSleepNow: { enterSleep() })
+                .presentationDetents([.height(430), .medium])
+                .presentationDragIndicator(.visible)
+        }
+        .onChange(of: sleepPlan) { _ in
+            applySleepPlan()
+        }
         // id 变化 / 视图消失会自动 cancel 上一轮连拍，无需手动管理 Timer
         .task(id: autoSession) {
             await autoRun()
+        }
+        // 熄屏倒计时：换方案 / 唤醒后重新排
+        .task(id: sleepSession) {
+            await sleepLoop()
         }
         .onAppear {
             // 进入即横屏全屏：车机画面 2:1，横屏才满幅；退出统一恢复竖屏
             landscape = true
             DispatchQueue.main.async { OrientationLock.shared.set(.landscape) }
+            if savedBrightness < 0 { savedBrightness = UIScreen.main.brightness }
         }
         .onDisappear {
             stopAuto()
+            restoreScreen()
             // 连拍/截图期间产生的临时图只留当前展示这张，退出后结果卡还要用它分享、存相册
             ScreenShotTempStore.shared.trim(keeping: [display.fileURL], keep: 1)
             OrientationLock.shared.set(.portrait)
@@ -787,70 +822,95 @@ private struct ScreenShotFullscreen: View {
         }
     }
 
-    /// 右上角：自动截图胶囊（运行中变绿）+ 下方状态行
+    /// 右上角：连拍运行中 = 绿胶囊（已拍 / 倒计时）+ 红色「停止」；
+    /// 未运行 = 蓝色「自动截图」入口（停过就再带一个灰胶囊说明已拍多少张）
     private var autoControl: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            Menu {
-                Section("自动截图间隔") {
-                    ForEach(Self.autoIntervals, id: \.self) { s in
-                        Button {
-                            startAuto(s)
-                        } label: {
-                            if autoSeconds == s {
-                                Label("每 \(s) 秒", systemImage: "checkmark")
-                            } else {
-                                Text("每 \(s) 秒")
-                            }
-                        }
+        HStack(spacing: 8) {
+            if autoSeconds > 0 {
+                autoStatusInline
+                Button(action: stopAutoWithToast) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("停止")
+                            .font(.footnote.weight(.semibold))
                     }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Color(red: 0.82, green: 0.19, blue: 0.17)))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.5))
                 }
-                Button {
-                    autoSave.toggle()
-                } label: {
-                    Label(autoSave ? "自动保存：开" : "自动保存：关",
-                          systemImage: autoSave ? "checkmark.square" : "square")
+                .accessibilityLabel("停止自动截图")
+            } else {
+                if autoCount > 0 {
+                    Text("已停止 · 共 \(autoCount) 张")
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.62))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.white.opacity(0.10)))
                 }
-                if autoSeconds > 0 {
-                    Button("停止自动截图", role: .destructive) {
-                        stopAuto()
-                    }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: autoSeconds > 0 ? "timer.circle.fill" : "timer")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(autoSeconds > 0 ? "自动 · \(autoSeconds)s" : "自动")
-                        .font(.footnote.weight(.medium))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(autoSeconds > 0
-                                           ? Color.green.opacity(0.26)
-                                           : Color.white.opacity(0.14)))
-                .overlay(Capsule().stroke(Color.white.opacity(autoSeconds > 0 ? 0.3 : 0.16),
-                                          lineWidth: 0.5))
+                autoMenu
             }
-            .accessibilityLabel("自动截图设置")
-
-            if autoSeconds > 0 { autoStatusInline }
         }
     }
 
-    /// 连拍状态行：已拍张数 + 下一张倒计时（长间隔用 mm:ss，如「下次 0:48」）
+    private var autoMenu: some View {
+        Menu {
+            Section("自动截图间隔") {
+                ForEach(Self.autoIntervals, id: \.self) { s in
+                    Button {
+                        startAuto(s)
+                    } label: {
+                        if autoSeconds == s {
+                            Label("每 \(s) 秒", systemImage: "checkmark")
+                        } else {
+                            Text("每 \(s) 秒")
+                        }
+                    }
+                }
+            }
+            Button {
+                autoSave.toggle()
+            } label: {
+                Label(autoSave ? "自动保存：开" : "自动保存：关",
+                      systemImage: autoSave ? "checkmark.square" : "square")
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "timer")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("自动截图")
+                    .font(.footnote.weight(.medium))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(CL.blue.opacity(0.92)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 0.5))
+        }
+        .accessibilityLabel("自动截图设置")
+    }
+
+    /// 连拍状态胶囊：间隔 + 已拍张数 + 下一张倒计时（长间隔用 mm:ss）
     private var autoStatusInline: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
             HStack(spacing: 5) {
                 Circle()
                     .fill(Color.green)
                     .frame(width: 5, height: 5)
-                Text("已拍 \(autoCount) 张 · \(nextText(ctx.date))")
+                Text("\(autoSeconds)s · 已拍 \(autoCount) · \(nextText(ctx.date))")
                     .font(.caption2)
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
             }
-            .padding(.trailing, 3)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(Color.green.opacity(0.20)))
+            .overlay(Capsule().stroke(Color.green.opacity(0.34), lineWidth: 0.5))
         }
     }
 
@@ -876,6 +936,14 @@ private struct ScreenShotFullscreen: View {
 
     private var toolbar: some View {
         HStack(spacing: 14) {
+            Button {
+                showSleepPanel = true
+            } label: {
+                Label(sleepButtonTitle, systemImage: "moon.zzz")
+                    .foregroundStyle(sleepPlan == .follow ? Color.white : CL.blue)
+            }
+            .accessibilityLabel("熄屏设置")
+
             Button {
                 save()
             } label: {
@@ -1028,13 +1096,17 @@ private struct ScreenShotFullscreen: View {
                          : "\(left)s")
     }
 
-    private func startAuto(_ seconds: Int) {
+    private func startAuto(_ seconds: Int, keepCount: Bool = false) {
         autoSeconds = seconds
-        autoCount = 0
+        if !keepCount {
+            autoCount = 0
+            flash("自动截图已开启：每 \(seconds) 秒一张")
+        } else {
+            flash("已恢复连拍：每 \(seconds) 秒一张")
+        }
         autoFailStreak = 0
         autoNextAt = nil
         autoSession += 1           // 重启连拍循环（旧 task 自动 cancel）
-        flash("自动截图已开启：每 \(seconds) 秒一张")
     }
 
     private func stopAuto() {
@@ -1092,4 +1164,281 @@ private struct ScreenShotFullscreen: View {
             if toast == text { toast = nil }
         }
     }
+
+    // MARK: - 熄屏
+    //
+    // iOS 不允许 App 主动关屏。这里的「熄屏」= 亮度压到最低 + 纯黑遮罩：
+    // OLED 上黑色像素不发光，观感与关屏基本一致，还能防烧屏；
+    // 代价是屏幕本身仍处于点亮状态（系统层面还亮着），要彻底关屏只能放开
+    // idleTimer 交给系统自动锁定 —— 设置里「跟随系统」就是这条路。
+
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private var sleepButtonTitle: String {
+        if slept { return "已熄屏" }
+        switch sleepPlan {
+        case .follow: return "熄屏"
+        case .alwaysOn: return "常亮"
+        default:
+            if let d = sleepDeadline {
+                let left = max(0, Int(ceil(d.timeIntervalSinceNow)))
+                return String(format: "熄屏 %d:%02d", left / 60, left % 60)
+            }
+            return "熄屏 · \(sleepPlan.shortTitle)"
+        }
+    }
+
+    private var sleepOverlay: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 12) {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(Self.clock.string(from: ctx.date))
+                        .font(.system(size: 46, weight: .ultraLight, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+                Text("轻点屏幕唤醒")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.26))
+                if resumeSeconds != nil {
+                    Text("连拍已暂停 · 唤醒后自动继续")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.22))
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { wake(manual: true) }
+        .transition(.opacity)
+    }
+
+    /// 换方案 / 睡眠唤醒后重新排计时，同时把 idleTimer 交回正确的状态
+    private func applySleepPlan() {
+        sleepDeadline = sleepPlan.seconds.map { Date().addingTimeInterval(Double($0)) }
+        // 常亮与倒计时期间都必须压住系统自动锁屏，否则黑得比预期早
+        UIApplication.shared.isIdleTimerDisabled = (sleepPlan != .follow) || slept
+        sleepSession += 1
+    }
+
+    private func sleepLoop() async {
+        guard let secs = sleepPlan.seconds else { return }
+        if sleepDeadline == nil {
+            sleepDeadline = Date().addingTimeInterval(Double(secs))
+        }
+        while !Task.isCancelled {
+            guard let d = sleepDeadline else { return }
+            if Date() >= d {
+                enterSleep()
+                return
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+    }
+
+    private func enterSleep() {
+        guard !slept else { return }
+        UIScreen.main.brightness = 0.02
+        UIApplication.shared.isIdleTimerDisabled = false
+        withAnimation(.easeInOut(duration: 0.3)) {
+            slept = true
+            showChrome = false
+        }
+        pauseAutoForSleep()
+    }
+
+    private func wake(manual: Bool) {
+        guard slept else { return }
+        UIScreen.main.brightness = savedBrightness < 0 ? 0.5 : savedBrightness
+        withAnimation(.easeInOut(duration: 0.18)) {
+            slept = false
+            showChrome = true
+        }
+        applySleepPlan()          // 重新计时，避免醒来立刻又黑
+        resumeAutoAfterWake()
+        if manual { flash("已唤醒") }
+    }
+
+    /// 退出全屏：亮度、idleTimer、黑屏状态全部复位，不留残余
+    private func restoreScreen() {
+        if savedBrightness >= 0 { UIScreen.main.brightness = savedBrightness }
+        UIApplication.shared.isIdleTimerDisabled = false
+        slept = false
+        sleepDeadline = nil
+        resumeSeconds = nil
+    }
+
+    private func pauseAutoForSleep() {
+        guard pauseAutoOnSleep, autoSeconds > 0 else { return }
+        resumeSeconds = autoSeconds
+        autoSeconds = 0
+        autoNextAt = nil
+        autoSession += 1        // 让在途循环退出
+    }
+
+    private func resumeAutoAfterWake() {
+        guard let s = resumeSeconds else { return }
+        resumeSeconds = nil
+        startAuto(s, keepCount: true)
+    }
+
+    private func stopAutoWithToast() {
+        guard autoSeconds > 0 else { return }
+        let n = autoCount
+        stopAuto()
+        flash("已停止连拍 · 本次共 \(n) 张")
+    }
 }
+
+// MARK: - 熄屏方案
+
+private enum SleepPlan: String, CaseIterable, Identifiable {
+    case follow
+    case alwaysOn
+    case s30
+    case m1
+    case m5
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .follow: return "跟随系统"
+        case .alwaysOn: return "常亮"
+        case .s30: return "30 秒"
+        case .m1: return "1 分钟"
+        case .m5: return "5 分钟"
+        }
+    }
+
+    var shortTitle: String { title }
+
+    var detail: String {
+        switch self {
+        case .follow: return "交给系统自动锁定，可能锁屏"
+        case .alwaysOn: return "不熄屏（看导航 / 长时间盯画面）"
+        case .s30: return "30 秒后变黑并暂停连拍"
+        case .m1: return "1 分钟后变黑"
+        case .m5: return "5 分钟后变黑"
+        }
+    }
+
+    var seconds: Int? {
+        switch self {
+        case .s30: return 30
+        case .m1: return 60
+        case .m5: return 300
+        default: return nil
+        }
+    }
+}
+
+/// 熄屏面板：五档方案 + 「熄屏时暂停连拍」，并如实说明 iOS 的限制
+private struct SleepPlanSheet: View {
+    @Binding var plan: SleepPlan
+    @Binding var pauseAuto: Bool
+    let autoRunning: Bool
+    let onSleepNow: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("屏幕")
+                .font(.system(size: 16, weight: .semibold))
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 2)
+
+            Text("全屏看图时控制屏幕何时变黑")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+
+            ForEach(SleepPlan.allCases) { p in
+                Button {
+                    plan = p
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(p.title)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Text(p.detail)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if plan == p {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(CL.blue)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider().padding(.horizontal, 20)
+
+            Toggle(isOn: $pauseAuto) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("熄屏时暂停连拍")
+                        .font(.system(size: 13.5, weight: .medium))
+                    Text(autoRunning ? "唤醒后自动按原间隔继续" : "连拍没开时这一项不生效")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+
+            Text("iOS 不允许 App 主动关屏。这里的熄屏是「亮度压到最低 + 纯黑遮罩」，OLED 上看着和关屏一样，也省电防烧屏；要真正关机级熄屏只能用「跟随系统」。")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .lineSpacing(2)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 10) {
+                Button {
+                    onSleepNow()
+                    dismiss()
+                } label: {
+                    Text("立即熄屏")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(RoundedRectangle(cornerRadius: 11).fill(CL.blue.opacity(0.12)))
+                        .foregroundStyle(CL.blue)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text("完成")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(RoundedRectangle(cornerRadius: 11).fill(CL.blue))
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(20)
+        }
+        .background(CL.card)
+    }
+}
+

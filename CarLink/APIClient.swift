@@ -482,6 +482,132 @@ final class APIClient {
         let (data, resp) = try await session.data(for: req)
         try Self.checkHTTP(resp, body: data)
     }
+
+    // MARK: - 电视 / 车机遥控输入（车机端 v1.1.38+）
+    //
+    // 飞鼠的实时位移走 UDP（AirMouseLink），这里只放「一条一条发也不影响手感」的动作：
+    // 点击、按键、文本、滚动、配置。UDP 被防火墙拦掉时，AirMouseLink 会回退到这里的 move。
+
+    private func postJSON(_ path: String, _ body: [String: Any],
+                          timeout: TimeInterval = 12) async throws -> [String: Any] {
+        var req = URLRequest(url: url(path))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = timeout
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await session.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode == 404 {
+            throw APIError("电视端不支持遥控输入，请先升级到 v1.1.38")
+        }
+        // 503 = 无障碍没开，车机端的中文原因原样透出，界面直接展示
+        try Self.checkHTTP(resp, body: data)
+        guard let d = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIError("响应格式错误：\(Self.preview(data))")
+        }
+        return d
+    }
+
+    func inputStatus() async throws -> InputStatus {
+        let d: [String: Any] = try await getJSONDict("/api/input/status")
+        return InputStatus(d)
+    }
+
+    func inputConfig(_ body: [String: Any]) async throws -> InputStatus {
+        InputStatus(try await postJSON("/api/input/config", body))
+    }
+
+    func inputDiagnose() async throws -> [String: Any] {
+        try await getJSONDict("/api/input/diagnose")
+    }
+
+    func inputMove(dx: Int, dy: Int) async throws {
+        _ = try await postJSON("/api/input/move", ["dx": dx, "dy": dy], timeout: 5)
+    }
+
+    /// mode: tap | double | long；坐标传 nil = 用电视端光标当前位置
+    func inputTap(x: Int? = nil, y: Int? = nil, mode: String = "tap") async throws {
+        var body: [String: Any] = ["mode": mode]
+        if let x, let y { body["x"] = x; body["y"] = y }
+        _ = try await postJSON("/api/input/tap", body)
+    }
+
+    func inputScroll(_ notches: Int) async throws {
+        _ = try await postJSON("/api/input/scroll", ["dy": notches], timeout: 6)
+    }
+
+    /// action: start | move | end（连续拖动，Android 8+ 才跟手）
+    func inputDrag(_ action: String, dx: Int = 0, dy: Int = 0) async throws {
+        _ = try await postJSON("/api/input/drag", ["action": action, "dx": dx, "dy": dy], timeout: 6)
+    }
+
+    /// 按键名见车机端 Api.keyCode()：home / back / up / down / left / right / ok /
+    /// volup / voldown / power / menu / input / mute / playpause / next / prev …
+    @discardableResult
+    func inputKey(_ name: String) async throws -> [String: Any] {
+        try await postJSON("/api/input/key", ["key": name], timeout: 8)
+    }
+
+    /// mode: clip（整句）| live（实时追加）| auto
+    func inputText(_ text: String, mode: String = "auto") async throws -> [String: Any] {
+        try await postJSON("/api/input/text", ["text": text, "mode": mode], timeout: 15)
+    }
+
+    func mouseStart(port: Int = 0) async throws -> [String: Any] {
+        var body: [String: Any] = ["action": "start"]
+        if port > 0 { body["port"] = port }
+        let d = try await postJSON("/api/input/mouse", body, timeout: 8)
+        return (d["mouse"] as? [String: Any]) ?? d
+    }
+
+    /// 电视屏幕开 / 关（KEYCODE_WAKEUP / SLEEP，部分电视与盒子不支持）
+    func screenPower(on: Bool) async throws {
+        _ = try await postJSON("/api/device/screen", ["on": on], timeout: 8)
+    }
+}
+
+// MARK: - 电视端输入状态（/api/input/status）
+
+struct InputStatus {
+    var ready = false
+    var mode = "adb"
+    var x = 0
+    var y = 0
+    var screenW = 1920
+    var screenH = 1080
+    var sensitivity = 1.0
+    var cursorSize = 22
+    var cursorColor = "#34C759"
+    var scrollStep = 120
+    var hideMs = 4000
+    var smooth = true
+    var udpPort = 8081
+    var udpRunning = false
+    var packets = 0
+    var hint = ""
+
+    init(_ d: [String: Any]) {
+        ready = d["ready"] as? Bool ?? false
+        mode = d["mode"] as? String ?? "adb"
+        x = (d["x"] as? NSNumber)?.intValue ?? 0
+        y = (d["y"] as? NSNumber)?.intValue ?? 0
+        screenW = (d["screenW"] as? NSNumber)?.intValue ?? 1920
+        screenH = (d["screenH"] as? NSNumber)?.intValue ?? 1080
+        if let c = d["config"] as? [String: Any] {
+            sensitivity = (c["sensitivity"] as? NSNumber)?.doubleValue ?? 1.0
+            cursorSize = (c["cursorSize"] as? NSNumber)?.intValue ?? 22
+            cursorColor = c["cursorColor"] as? String ?? "#34C759"
+            scrollStep = (c["scrollStep"] as? NSNumber)?.intValue ?? 120
+            hideMs = (c["hideMs"] as? NSNumber)?.intValue ?? 4000
+            smooth = c["smooth"] as? Bool ?? true
+        }
+        if let u = d["udp"] as? [String: Any] {
+            udpPort = (u["port"] as? NSNumber)?.intValue ?? 8081
+            udpRunning = u["running"] as? Bool ?? false
+            packets = (u["packets"] as? NSNumber)?.intValue ?? 0
+        }
+        hint = d["hint"] as? String ?? ""
+    }
 }
 
 // MARK: - APK 安装结果

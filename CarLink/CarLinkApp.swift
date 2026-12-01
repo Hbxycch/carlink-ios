@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: Hashable {
-    case car, files, transfer, settings
+    case car, files, transfer, tool, settings
 }
 
 /// 全局导航（跨 Tab 跳转）
@@ -93,6 +93,12 @@ struct RootTabView: View {
                 .tabItem { Label("传输", systemImage: "arrow.left.arrow.right") }
                 .tag(AppTab.transfer)
                 .badge(downloads.activeCount > 0 ? downloads.activeCount : 0)
+
+            // 工具放第 4 位：飞鼠 / 遥控器 / 输入法是电视场景的高频入口，
+            // 位置固定下来才形成肌肉记忆；设置沉到最右。
+            ToolTabView()
+                .tabItem { Label("工具", systemImage: "wrench.and.screwdriver.fill") }
+                .tag(AppTab.tool)
 
             SettingsView()
                 .tabItem { Label("设置", systemImage: "gearshape.fill") }
