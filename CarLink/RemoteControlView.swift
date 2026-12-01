@@ -133,8 +133,8 @@ struct RemoteControlView: View {
 
     private var volumeRow: some View {
         HStack(spacing: 10) {
-            holdButton("音量 −", icon: "speaker.minus") { send("voldown", hold: true) }
-            holdButton("音量 +", icon: "speaker.plus") { send("volup", hold: true) }
+            holdButton("音量 −", icon: "speaker.minus", key: "voldown")
+            holdButton("音量 +", icon: "speaker.plus", key: "volup")
         }
     }
 
@@ -165,12 +165,10 @@ struct RemoteControlView: View {
         .buttonStyle(.plain)
     }
 
-    /// 按住连发（音量键最需要）
-    private func holdButton(_ title: String, icon: String,
-                            action: @escaping (String, Bool) -> Void) -> some View {
-        let name = title.contains("+") ? "volup" : "voldown"
-        return Button {
-            action(name, true)
+    /// 按住连发（音量键最需要）：单击发一次，按住 0.45s 后每 160ms 连发一次
+    private func holdButton(_ title: String, icon: String, key: String) -> some View {
+        Button {
+            send(key, hold: true)
         } label: {
             Label(title, systemImage: icon)
                 .font(.footnote.weight(.medium))
@@ -185,10 +183,10 @@ struct RemoteControlView: View {
             LongPressGesture(minimumDuration: 0.45)
                 .onEnded { _ in
                     autoRepeat?.cancel()
-                    autoRepeat = Task {
+                    autoRepeat = Task { @MainActor in
                         for _ in 0..<12 {
                             if Task.isCancelled { return }
-                            await MainActor.run { _ = action(name, false) }
+                            send(key, hold: true)
                             try? await Task.sleep(nanoseconds: 160_000_000)
                         }
                     }
