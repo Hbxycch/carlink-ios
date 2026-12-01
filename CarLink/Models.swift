@@ -152,6 +152,8 @@ struct CarInfo: Codable {
     let appUninstall: Bool?
     /// 车机是否支持遥控输入（飞鼠 / 遥控器 / 输入法，v1.1.38+）
     let inputMode: Bool?
+    /// 车机是否支持远程关机（v1.1.39+）
+    let powerOff: Bool?
 
     /// 容错解码：老版本车机缺字段（如 port / version）也允许连上，
     /// 避免浏览器能打开、App 却因 JSON 解析失败连不上的情况
@@ -177,6 +179,7 @@ struct CarInfo: Codable {
         appScope = try? c.decodeIfPresent(Bool.self, forKey: .appScope)
         appUninstall = try? c.decodeIfPresent(Bool.self, forKey: .appUninstall)
         inputMode = try? c.decodeIfPresent(Bool.self, forKey: .inputMode)
+        powerOff = try? c.decodeIfPresent(Bool.self, forKey: .powerOff)
     }
 
     /// 机型展示："ROCO K706"（无 model 时退回 brand）

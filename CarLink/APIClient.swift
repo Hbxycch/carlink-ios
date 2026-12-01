@@ -342,6 +342,23 @@ final class APIClient {
         try Self.checkHTTP(resp, body: data)
     }
 
+    /// 远程关闭车机整机（车机端 v1.1.39+）。
+    /// 与 reboot 一样：车机端先回 200 再延迟 1.5s 执行 poweroff / reboot -p，
+    /// 连接随系统断电断开属预期，客户端不当作错误。
+    func powerOffCar() async throws {
+        var req = URLRequest(url: url("/api/device/power"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["action": "shutdown"])
+        req.timeoutInterval = 8
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        let (data, resp) = try await session.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode == 404 {
+            throw APIError("车机端不支持远程关机，请先升级到 v1.1.39")
+        }
+        try Self.checkHTTP(resp, body: data)
+    }
+
     /// 远程启动 / 关闭 / 卸载车机上的应用（车机端 v1.1.31+，卸载需 v1.1.36+）。
     /// 车机端走本地 root adbd 回环执行 monkey / am force-stop / pm uninstall，
     /// 返回 ok + message + output；卸载必须带 confirm，车机端会再校验一次。

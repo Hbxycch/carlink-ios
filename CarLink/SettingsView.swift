@@ -14,6 +14,10 @@ struct SettingsView: View {
     @State private var showRebootResult = false
     @State private var rebooting = false
     @State private var rebootMessage = ""
+    @State private var showShutdownConfirm = false
+    @State private var showShutdownResult = false
+    @State private var shuttingDown = false
+    @State private var shutdownMessage = ""
 
     var body: some View {
         NavigationStack {
@@ -39,6 +43,17 @@ struct SettingsView: View {
                 Button("好", role: .cancel) {}
             } message: {
                 Text(rebootMessage)
+            }
+            .alert("关闭车机？", isPresented: $showShutdownConfirm) {
+                Button("取消", role: .cancel) {}
+                Button("确认关机", role: .destructive) { shutdown() }
+            } message: {
+                Text("车机将整机断电关机，录像推流立即中断。关机后不会自动重启，需要在车上或屏幕上手动开机。确认继续？")
+            }
+            .alert("关闭车机", isPresented: $showShutdownResult) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(shutdownMessage)
             }
         }
     }
@@ -123,18 +138,56 @@ struct SettingsView: View {
                 showRebootConfirm = true
             } label: {
                 HStack {
-                    Label("重启车机", systemImage: "power")
+                    Label("重启车机", systemImage: "arrow.clockwise.circle")
                     Spacer()
                     if rebooting { ProgressView() }
                 }
             }
             .disabled(!conn.isConnected || !rebootSupported || rebooting)
+
+            Button(role: .destructive) {
+                showShutdownConfirm = true
+            } label: {
+                HStack {
+                    Label("关闭车机", systemImage: "power.circle")
+                    Spacer()
+                    if shuttingDown { ProgressView() }
+                }
+            }
+            .disabled(!conn.isConnected || !powerOffSupported || shuttingDown)
         } header: {
             Text("车机控制")
         } footer: {
-            Text(rebootSupported
-                 ? "整机热重启，约 30 秒后恢复；正在进行的播放、推流、上传与下载都会中断。车机会先回执再执行，重启期间连接显示断开属正常现象。注意：CarLink 车机端目前未配置开机自启，重启后可能需要在车机屏幕上手动打开一次 App 才能自动连回。"
-                 : "需要车机端 v1.1.30 及以上版本，请先升级车机端。")
+            Text(footerText)
+        }
+    }
+
+    private var powerOffSupported: Bool {
+        conn.carInfo?.powerOff == true
+    }
+
+    private var footerText: String {
+        if !rebootSupported {
+            return "重启需要车机端 v1.1.30+，关机需要 v1.1.39+，请先升级车机端。"
+        }
+        if !powerOffSupported {
+            return "重启约 30 秒后恢复；CarLink 车机端未配置开机自启，重启后可能需在车机屏幕上手动打开一次 App。远程关机需车机端 v1.1.39+，请先升级车机端。"
+        }
+        return "重启约 30 秒后恢复；关机为整机断电，不会自动重启，需手动开机。两种操作车机都会先回执再执行，执行期间连接显示断开属正常现象。"
+    }
+
+    private func shutdown() {
+        guard let api = conn.client else { return }
+        shuttingDown = true
+        Task {
+            defer { shuttingDown = false }
+            do {
+                try await api.powerOffCar()
+                shutdownMessage = "关机指令已下发，车机即将整机断电。关机后连接会断开且不会自动恢复，需要在车机屏幕或车上手动开机。"
+            } catch {
+                shutdownMessage = "关机失败：\((error as? APIError)?.message ?? error.localizedDescription)"
+            }
+            showShutdownResult = true
         }
     }
 
