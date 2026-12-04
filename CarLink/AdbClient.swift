@@ -162,7 +162,9 @@ final class AdbClient: ObservableObject {
     private static let cmdOPEN: UInt32 = 0x4E45504F
     private static let cmdOKAY: UInt32 = 0x59414B4F
     private static let cmdWRTE: UInt32 = 0x45545257
-    private static let cmdCLSE: UInt32 = 0x45536C43
+    // "CLSE"：必须是大写 C（0x43）。曾误写成 0x45536C43（"ClSE"），
+    // 导致命令执行完、输出也收到了，却永远等不到结束帧，全部命令超时。
+    private static let cmdCLSE: UInt32 = 0x45534C43
     private static let cmdAUTH: UInt32 = 0x48545541
 
     private let gate = AdbGate()
