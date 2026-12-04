@@ -196,18 +196,14 @@ struct AdbSettingsView: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
     }
 
-    private var failureCard: some View {
-        Group {
-            if let failure {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("打开失败").font(.system(size: 11, weight: .semibold)).foregroundStyle(CL.red)
-                    Text(failure).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 14).fill(CL.red.opacity(0.08)))
-            }
+    private func failureCard(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("打开失败").font(.system(size: 11, weight: .semibold)).foregroundStyle(CL.red)
+            Text(text).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(CL.red.opacity(0.08)))
     }
 
     // MARK: 未连接
