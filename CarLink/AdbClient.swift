@@ -109,6 +109,8 @@ final class AdbClient: ObservableObject {
     private var privateKey: SecKey?
     private var terminalError: Error?
     private var didNotifyAuthPrompt = false
+    /// 主动断开时忽略 NWConnection 的 cancelled 回调，避免误报连接失败
+    private var manualDisconnect = false
 
     private let lock = NSLock()
     private var inbox: [AdbFrame] = []
@@ -133,6 +135,7 @@ final class AdbClient: ObservableObject {
         let p = port > 0 && port <= 65535 ? port : 5555
         guard let nwPort = NWEndpoint.Port(rawValue: UInt16(p)) else { throw AdbError.invalidAddress }
 
+        manualDisconnect = false
         setState(.connecting)
         setError(nil)
         didSendPublicKey = false
@@ -146,6 +149,7 @@ final class AdbClient: ObservableObject {
             case .failed(let e):
                 self?.finish(AdbError.transport(e.localizedDescription))
             case .cancelled:
+                guard self?.manualDisconnect == false else { return }
                 self?.finish(AdbError.closed)
             default:
                 break
@@ -175,6 +179,7 @@ final class AdbClient: ObservableObject {
     }
 
     func disconnect() {
+        manualDisconnect = true
         readTask?.cancel()
         readTask = nil
         connection?.cancel()
