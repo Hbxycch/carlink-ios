@@ -111,6 +111,7 @@ final class AdbShortcutStore: ObservableObject {
 
 struct AdbShortcutsView: View {
     @EnvironmentObject var conn: ConnectionStore
+    @EnvironmentObject var adb: AdbClient
     @StateObject private var store = AdbShortcutStore()
 
     @State private var status: [String: Any]?
@@ -125,7 +126,8 @@ struct AdbShortcutsView: View {
     @State private var showResetConfirm = false
     @State private var toast: String?
 
-    private var supported: Bool { conn.carInfo?.adbShell == true }
+    /// ADB 直连或 CarLink 车机端 shell 任一可用即可执行
+    private var supported: Bool { adb.isConnected || conn.carInfo?.adbShell == true }
 
     var body: some View {
         List {
@@ -261,7 +263,7 @@ struct AdbShortcutsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!conn.isConnected || !supported || runningId != nil)
+                .disabled(!supported || runningId != nil)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button(role: .destructive) { store.delete(id: s.id) } label: {
                         Label("删除", systemImage: "trash")
@@ -299,8 +301,13 @@ struct AdbShortcutsView: View {
     // MARK: 执行
 
     private func refreshStatus() async {
+        if adb.isConnected {
+            status = ["adb": true, "port": adb.port]
+            statusError = nil
+            return
+        }
         guard let api = conn.client else {
-            statusError = "未连接车机"
+            statusError = adb.isConnected ? nil : "未连接车机 / ADB"
             return
         }
         loadingStatus = true
@@ -314,13 +321,35 @@ struct AdbShortcutsView: View {
     }
 
     private func run(_ s: AdbShortcut) {
-        guard let api = conn.client else { flash("未连接车机"); return }
-        guard supported else { flash("请先升级车机端到 v1.1.32"); return }
+        guard supported else { flash("请先连接 ADB 或升级车机端到 v1.1.32"); return }
         runningId = s.id
         Task {
             defer { runningId = nil }
             let t0 = Date()
             do {
+                // 优先走独立 ADB 直连
+                if adb.isConnected {
+                    if s.kind == .reboot {
+                        try await adb.reboot()
+                        result = AdbRunResult(
+                            name: s.name,
+                            command: "reboot（ADB 直连）",
+                            output: "重启指令已下发，车机约 30 秒后重新上线。\n期间连接会断开，属正常现象。",
+                            ms: Int(Date().timeIntervalSince(t0) * 1000),
+                            ok: true)
+                    } else {
+                        let out = try await adb.shell(s.command)
+                        result = AdbRunResult(
+                            name: s.name,
+                            command: s.command,
+                            output: out.isEmpty ? "（命令已执行，无输出）" : out,
+                            ms: Int(Date().timeIntervalSince(t0) * 1000),
+                            ok: true)
+                    }
+                    return
+                }
+
+                guard let api = conn.client else { throw APIError("未连接车机 / ADB") }
                 if s.kind == .reboot {
                     try await api.rebootCar()
                     result = AdbRunResult(

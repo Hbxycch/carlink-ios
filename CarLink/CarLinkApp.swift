@@ -22,6 +22,8 @@ struct CarLinkApp: App {
     @StateObject private var uploads = UploadManager()
     @StateObject private var nav = AppNav()
     @StateObject private var updateChecker = UpdateChecker()
+    /// ADB 工具：独立通道，不依赖 ConnectionStore
+    @StateObject private var adb = AdbClient()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -51,6 +53,8 @@ struct CarLinkApp: App {
                 .environmentObject(uploads)
                 .environmentObject(nav)
                 .environmentObject(updateChecker)
+                .environmentObject(adb)
+                .environmentObject(AdbOpLog.shared)
                 .tint(CL.blue)
                 .preferredColorScheme(settings.appearance.scheme)
                 .task {

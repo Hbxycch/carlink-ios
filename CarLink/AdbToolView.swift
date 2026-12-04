@@ -1,0 +1,452 @@
+import SwiftUI
+
+// MARK: - ADB 工具（独立通道）
+//
+// 不依赖 CarLink 车机端服务：手机直连 adbd。
+// 设计稿：design/monitor/ADB工具_设计图_v1.html
+
+final class AdbOpLog: ObservableObject {
+    static let shared = AdbOpLog()
+
+    struct Entry: Identifiable, Codable {
+        let id: UUID
+        let title: String
+        let detail: String
+        let ok: Bool
+        let at: Date
+    }
+
+    @Published private(set) var items: [Entry] = []
+    private let key = "adb.op.log.v1"
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: key),
+           let list = try? JSONDecoder().decode([Entry].self, from: data) {
+            items = list
+        }
+    }
+
+    func add(_ title: String, detail: String, ok: Bool = true) {
+        let e = Entry(id: UUID(), title: title, detail: detail, ok: ok, at: Date())
+        items.insert(e, at: 0)
+        items = Array(items.prefix(20))
+        if let data = try? JSONEncoder().encode(items) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    func clear() {
+        items = []
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
+struct AdbToolView: View {
+    @EnvironmentObject var adb: AdbClient
+    @EnvironmentObject var conn: ConnectionStore
+    @EnvironmentObject var opLog: AdbOpLog
+
+    @State private var address = ""
+    @State private var portText = "5555"
+    @State private var recent = AdbClient.loadRecent()
+    @State private var busy = false
+    @State private var toast: String?
+    @State private var showMore = false
+
+    private var stateText: String {
+        switch adb.state {
+        case .idle: return "未连接"
+        case .connecting: return "连接中…"
+        case .connected: return "ADB 在线"
+        case .failed: return "连接失败"
+        }
+    }
+
+    private var isOn: Bool { adb.isConnected }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                statusCard
+
+                if isOn {
+                    deviceCard
+                    quickSection
+                    logSection
+                } else {
+                    connectCard
+                    recentCard
+                    guideCard
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
+        }
+        .background(CL.page)
+        .navigationTitle("ADB 工具")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showMore = true
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                }
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                if isOn {
+                    Button("断开") { adb.disconnect(); flash("已断开 ADB") }
+                }
+            }
+        }
+        .sheet(isPresented: $showMore) { AdbHelpSheet() }
+        .overlay(alignment: .bottom) { toastBar }
+        .onAppear {
+            if address.isEmpty {
+                if let host = conn.client?.host, !host.isEmpty { address = host }
+                else if let first = recent.first {
+                    let parts = first.split(separator: ":")
+                    address = parts.first.map(String.init) ?? ""
+                    if parts.count > 1 { portText = String(parts[1]) }
+                }
+            }
+        }
+    }
+
+    // MARK: 状态条
+
+    private var statusCard: some View {
+        HStack(spacing: 9) {
+            Circle()
+                .fill(isOn ? CL.green : (busy ? CL.orange : Color.secondary.opacity(0.45)))
+                .frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isOn ? (adb.deviceInfo?.displayName ?? "Android 设备") : "独立 ADB 通道")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(isOn ? "\(adb.host):\(adb.port)" : "不经过 CarLink 车机端服务")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(stateText)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(isOn ? CL.okText : CL.orange)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Capsule().fill(isOn ? CL.green.opacity(0.12) : CL.orange.opacity(0.14)))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 13).fill(CL.card))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(CL.line, lineWidth: 0.8))
+    }
+
+    // MARK: 未连接
+
+    private var connectCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("连接设备").font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 6) {
+                TextField("192.168.6.42", text: $address)
+                    .keyboardType(.decimalPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 13, design: .monospaced))
+                    .padding(.horizontal, 10).padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(CL.card))
+                TextField("5555", text: $portText)
+                    .keyboardType(.numberPad)
+                    .font(.system(size: 13, design: .monospaced))
+                    .frame(width: 62)
+                    .padding(.horizontal, 8).padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(CL.card))
+            }
+            Button {
+                Task { await connect() }
+            } label: {
+                HStack {
+                    Label(busy ? "连接中…" : "连接", systemImage: "cable.connector")
+                    Spacer()
+                    if busy { ProgressView() }
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.vertical, 9)
+            }
+            .buttonStyle(.plain)
+            .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
+            .background(RoundedRectangle(cornerRadius: 10).fill(CL.blue))
+            if let err = adb.lastError, !err.isEmpty {
+                Text(err)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
+    }
+
+    private var recentCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("最近设备").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Button("清除") { AdbClient.clearRecent(); recent = [] }
+                    .font(.system(size: 10.5))
+            }
+            if recent.isEmpty {
+                Text("连接过的设备会出现在这里").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(recent, id: \.self) { item in
+                    Button {
+                        let parts = item.split(separator: ":")
+                        address = parts.first.map(String.init) ?? item
+                        if parts.count > 1 { portText = String(parts[1]) }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "desktopcomputer")
+                                .foregroundStyle(CL.blue)
+                            Text(item)
+                                .font(.system(size: 11.5, design: .monospaced))
+                            Spacer()
+                            Image(systemName: "arrow.up.left")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
+    }
+
+    private var guideCard: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label("车机侧准备", systemImage: "info.circle")
+                .font(.system(size: 12, weight: .semibold))
+            Text("1. 打开 设置 › 开发者选项 › 无线调试")
+            Text("2. 首次连接时，车机屏幕点「允许调试」")
+            Text("3. 端口不通可试 9876（部分盒子用 adbd 回环口）")
+        }
+        .font(.system(size: 10.5))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(CL.orange.opacity(0.10)))
+    }
+
+    // MARK: 已连接
+
+    private var deviceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(adb.deviceInfo?.displayName ?? "Android 设备")
+                .font(.system(size: 14, weight: .semibold))
+            Text("\(adb.host):\(adb.port) · 延迟低 · ADB 已授权")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+            if let info = adb.deviceInfo {
+                HStack(spacing: 14) {
+                    chip("Android", info.android)
+                    chip("分辨率", info.resolution)
+                    chip("运行", info.uptime)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
+    }
+
+    private func chip(_ k: String, _ v: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(k).font(.system(size: 9)).foregroundStyle(.tertiary)
+            Text(v.isEmpty ? "—" : v).font(.system(size: 10.5, weight: .medium))
+        }
+    }
+
+    private var quickSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("快捷功能").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text("按使用频率排序").font(.system(size: 9.5)).foregroundStyle(.tertiary)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 12) {
+                ForEach(Self.quicks) { q in
+                    NavigationLink {
+                        destination(q.id)
+                    } label: {
+                        VStack(spacing: 4) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(q.danger ? CL.red.opacity(0.12) : CL.blue.opacity(0.10))
+                                    .frame(width: 38, height: 38)
+                                Image(systemName: q.icon)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(q.danger ? CL.red : CL.blue)
+                            }
+                            Text(q.title)
+                                .font(.system(size: 9.5, weight: .medium))
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                            Text(q.sub)
+                                .font(.system(size: 7.5)).foregroundStyle(.tertiary)
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
+    }
+
+    @ViewBuilder
+    private func destination(_ id: String) -> some View {
+        switch id {
+        case "apps": AdbAppsView()
+        case "stop": AdbAppsView(initialAction: "stop")
+        case "uninstall": AdbAppsView(initialAction: "uninstall")
+        case "shot": AdbScreenshotView()
+        case "install": AdbToolInstallView()
+        case "logs": AdbLogsView()
+        case "shell": AdbShellView()
+        case "info": AdbDeviceInfoView()
+        case "reboot", "power": AdbPowerView(powerOff: id == "power")
+        case "screen": AdbScreenView()
+        case "shortcuts": AdbShortcutsView()
+        default: AdbHelpSheet()
+        }
+    }
+
+    private var logSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("最近操作").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Button("清空") { opLog.clear() }.font(.system(size: 10.5))
+            }
+            if opLog.items.isEmpty {
+                Text("执行操作后会记录在这里").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(opLog.items.prefix(6)) { e in
+                    HStack(spacing: 8) {
+                        Image(systemName: e.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(e.ok ? CL.green : CL.orange)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(e.title).font(.system(size: 11, weight: .medium))
+                            Text(e.detail + " · " + e.at.formatted(date: .omitted, time: .shortened))
+                                .font(.system(size: 9)).foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 5)
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
+    }
+
+    // MARK: 动作
+
+    private func connect() async {
+        guard let p = Int(portText.trimmingCharacters(in: .whitespaces)), p > 0, p <= 65535 else {
+            flash("端口需为 1–65535")
+            return
+        }
+        busy = true
+        defer { busy = false }
+        do {
+            try await adb.connect(host: address, port: p)
+            recent = AdbClient.loadRecent()
+            flash("ADB 已连接")
+        } catch {
+            flash(error.localizedDescription)
+        }
+    }
+
+    private func flash(_ s: String) {
+        toast = s
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            if toast == s { toast = nil }
+        }
+    }
+
+    private var toastBar: some View {
+        Group {
+            if let toast {
+                Text(toast)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(Color.black.opacity(0.78)))
+                    .padding(.bottom, 18)
+            }
+        }
+    }
+
+    private struct Quick: Identifiable {
+        let id: String
+        let title: String
+        let sub: String
+        let icon: String
+        var danger = false
+    }
+
+    private static let quicks: [Quick] = [
+        Quick(id: "apps", title: "启动应用", sub: "包名", icon: "play.circle"),
+        Quick(id: "stop", title: "关闭应用", sub: "force-stop", icon: "stop.circle"),
+        Quick(id: "uninstall", title: "卸载应用", sub: "二次确认", icon: "trash", danger: true),
+        Quick(id: "shot", title: "截图", sub: "屏幕", icon: "camera.viewfinder"),
+        Quick(id: "install", title: "安装 APK", sub: "本地文件", icon: "square.and.arrow.down"),
+        Quick(id: "logs", title: "抓日志", sub: "logcat", icon: "doc.text.magnifyingglass"),
+        Quick(id: "shell", title: "Shell", sub: "随手命令", icon: "terminal"),
+        Quick(id: "info", title: "设备信息", sub: "型号 / 版本", icon: "info.circle"),
+        Quick(id: "reboot", title: "重启", sub: "二次确认", icon: "arrow.clockwise", danger: true),
+        Quick(id: "power", title: "关机", sub: "二次确认", icon: "power", danger: true),
+        Quick(id: "screen", title: "熄屏 / 点亮", sub: "KEYCODE", icon: "moon.zzz"),
+        Quick(id: "shortcuts", title: "快捷指令", sub: "本地管理", icon: "bolt.horizontal")
+    ]
+}
+
+struct AdbHelpSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("这是什么") {
+                    Text("ADB 工具通过手机直连车机的 adbd（无线调试 5555 / 9876），不经过 CarLink 车机端服务。车机 App 未启动、版本过旧、无障碍未开时同样可用。")
+                }
+                Section("使用前") {
+                    Text("车机需开启：设置 › 开发者选项 › 无线调试。首次连接车机会弹「允许调试」，必须点允许。")
+                    Text("截图走 screencap，安装走 pm install，均为 root 级 ADB 能力。")
+                }
+                Section("边界") {
+                    Text("ADB 不支持相对位移鼠标。本工具不提供飞鼠；飞鼠请走工具页的 CarLink 通道。")
+                }
+            }
+            .navigationTitle("ADB 工具说明")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("知道了") { dismiss() }
+                }
+            }
+        }
+    }
+}

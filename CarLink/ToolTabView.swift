@@ -19,10 +19,10 @@ struct ToolTabView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var showA11yHint = false
-    @State private var showAddHint = false
 
     private var connected: Bool { conn.state == .connected }
     private var supported: Bool { conn.carInfo?.inputMode == true }
+    private var tileAlpha: Double { connected && supported ? 1 : 0.45 }
 
     var body: some View {
         NavigationStack {
@@ -33,11 +33,11 @@ struct ToolTabView: View {
                         offlineHint
                     } else if !supported {
                         upgradeHint
-                    } else {
-                        trio
-                        grid
-                        p0Note
                     }
+                    // 宫格常驻：依赖车机端的入口置灰，ADB 工具始终可用
+                    trio
+                    grid
+                    if connected && supported { p0Note }
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 6)
@@ -65,11 +65,6 @@ struct ToolTabView: View {
                 Button("知道了", role: .cancel) {}
             } message: {
                 Text("在电视上打开：设置 › 无障碍 › CarLink 电视遥控 › 开启。\n\n这一步必须用电视遥控器手动点，App 无法自行授权。开启后飞鼠、遥控器、输入法才能用。")
-            }
-            .alert("自定义工具位", isPresented: $showAddHint) {
-                Button("知道了", role: .cancel) {}
-            } message: {
-                Text("首版先做固定的 8 个入口。等这批用稳了，再开放把常用指令钉到这里。")
             }
         }
     }
@@ -152,6 +147,8 @@ struct ToolTabView: View {
             }
             .buttonStyle(.plain)
         }
+        .opacity(connected && supported ? 1 : 0.48)
+        .allowsHitTesting(connected && supported)
     }
 
     private func trioCard(_ title: String, _ sub: String, icon: String, main: Bool) -> some View {
@@ -200,29 +197,46 @@ struct ToolTabView: View {
                       spacing: 12) {
                 NavigationLink { AdbInstallView() } label: {
                     tile("软件安装", "装 APK", "square.and.arrow.down", .blue)
+                        .opacity(tileAlpha)
                 }
+                .disabled(!connected || !supported)
+
                 NavigationLink { DeviceStatusView() } label: {
                     tile("应用管理", "启停卸载", "square.grid.2x2", .purple)
+                        .opacity(tileAlpha)
                 }
+                .disabled(!connected || !supported)
+
                 NavigationLink { CarFilesBrowserView() } label: {
                     tile("文件管理", "内部 / U 盘", "folder", .orange)
+                        .opacity(tileAlpha)
                 }
+                .disabled(!connected || !supported)
+
                 NavigationLink { ScreenToolsView() } label: {
                     tile("屏幕控制", "截图 / 熄屏", "display", .teal)
+                        .opacity(tileAlpha)
                 }
+                .disabled(!connected || !supported)
+
                 NavigationLink { SystemToolsView() } label: {
                     tile("系统维护", "重启 / 日志", "wrench.and.screwdriver", .pink)
+                        .opacity(tileAlpha)
                 }
+                .disabled(!connected || !supported)
+
                 NavigationLink { ConsoleView() } label: {
                     tile("开发调试", "命令行", "terminal", .gray)
+                        .opacity(tileAlpha)
                 }
+                .disabled(!connected || !supported)
+
                 NavigationLink { AdbShortcutsView() } label: {
-                    tile("快捷指令", "常用命令", "bolt.horizontal", .yellow)
+                    tile("快捷指令", "本地管理", "bolt.horizontal", .yellow)
                 }
-                Button {
-                    showAddHint = true
-                } label: {
-                    tile("添加", "自定义", "plus", .gray)
+
+                NavigationLink { AdbToolView() } label: {
+                    tile("ADB 工具", "独立通道", "cable.connector", .green)
                 }
             }
             .buttonStyle(.plain)
@@ -232,7 +246,7 @@ struct ToolTabView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(CL.line, lineWidth: 0.8))
     }
 
-    private enum Tint { case blue, purple, orange, teal, pink, gray, yellow }
+    private enum Tint { case blue, purple, orange, teal, pink, gray, yellow, green }
 
     private func tile(_ title: String, _ sub: String, _ icon: String, _ tint: Tint) -> some View {
         VStack(spacing: 4) {
@@ -278,6 +292,7 @@ struct ToolTabView: View {
         case .gray: return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
             ? UIColor(white: 0.24, alpha: 1)
             : UIColor(white: 0.94, alpha: 1) })
+        case .green: return CL.green.opacity(0.14)
         }
     }
 
@@ -300,6 +315,7 @@ struct ToolTabView: View {
             ? UIColor(red: 0.90, green: 0.76, blue: 0.36, alpha: 1)
             : UIColor(red: 0.659, green: 0.475, blue: 0.110, alpha: 1) })
         case .gray: return .secondary
+        case .green: return CL.green
         }
     }
 
@@ -311,7 +327,7 @@ struct ToolTabView: View {
                 .font(.system(size: 26, weight: .light))
                 .foregroundStyle(.tertiary)
             Text("先连上电视").font(.system(size: 13, weight: .semibold))
-            Text("工具里的飞鼠、遥控器、输入法都要走电视端的遥控服务。")
+            Text("飞鼠、遥控器、输入法要走电视端服务；「ADB 工具」可独立使用。")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
