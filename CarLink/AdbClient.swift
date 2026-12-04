@@ -716,13 +716,13 @@ final class AdbClient: ObservableObject {
             let pkg = Self.packageName(line)
             if pkg.isEmpty || pkg == "com.zood.carlink" || seen.contains(pkg) { continue }
             seen.insert(pkg)
-            result.append(AdbAppInfo(package: pkg, name: Self.shortName(pkg), isSystem: false))
+            result.append(AdbAppInfo(package: pkg, name: Self.displayName(pkg), isSystem: false))
         }
         for line in systemRaw.split(separator: "\n") {
             let pkg = Self.packageName(line)
             if pkg.isEmpty || pkg == "com.zood.carlink" || seen.contains(pkg) { continue }
             seen.insert(pkg)
-            result.append(AdbAppInfo(package: pkg, name: Self.shortName(pkg), isSystem: true))
+            result.append(AdbAppInfo(package: pkg, name: Self.displayName(pkg), isSystem: true))
         }
         return result.sorted { ($0.isSystem ? 1 : 0, $0.name.lowercased()) < ($1.isSystem ? 1 : 0, $1.name.lowercased()) }
     }
@@ -1073,6 +1073,75 @@ final class AdbClient: ObservableObject {
         return v
     }
 
+    /// 包名 → 显示名。adbd 侧拿不到系统 label（设备无 aapt、dumpsys 也不输出 label），
+    /// 这里先用内置常见包名表兜底；连上车机服务时由 /api/device/apps 的真名覆盖。
+    private static let knownAppNames: [String: String] = [
+        // 车机（K706 / ROCO 实测清单）
+        "com.zood.carlink": "车机文件互传",
+        "com.zood.carpower": "电源管理",
+        "com.zood.screenlock": "屏幕锁",
+        "com.carcap.screenkit": "车机抓屏",
+        "com.qf.carsettings": "车机设置",
+        "com.smartdash.monitor": "智能仪表",
+        "com.cch.gekoocfg": "智科中继配置",
+        "com.carblue.scanner": "车载蓝牙扫描",
+        "com.dwy.tvremote.plugin": "ADBox Plugin",
+        "com.y.hw.charge": "HW 智能充电器",
+        "com.fuckingbms.cast": "两轮智控",
+        "ant.bms": "ANT BMS",
+        "ant.bmsv2": "ANT BMS V2",
+        "probe.ble": "BleProbe",
+        "probe.density": "密度切换",
+        "com.mixplorer.beta": "MiXplorer",
+        "uni.unief9c31d": "GEKOO",
+        // 车载媒体
+        "com.tencent.qqmusiccar": "QQ音乐",
+        "com.tencent.qqmusic": "QQ音乐",
+        "com.netease.cloudmusic.iot": "网易云音乐",
+        "com.netease.cloudmusic": "网易云音乐",
+        "cn.kuwo.kwmusiccar": "酷我音乐",
+        "com.kugou.android.auto": "酷狗音乐",
+        "com.kugou.android": "酷狗音乐",
+        "com.ximalaya.ting.android.car": "喜马拉雅",
+        "com.ximalaya.ting.android": "喜马拉雅",
+        "com.autonavi.amapauto": "高德地图",
+        "com.autonavi.minimap": "高德地图",
+        "com.baidu.naviauto": "百度地图",
+        "com.baidu.baidumap": "百度地图",
+        // 工具 / 系统
+        "com.iflytek.inputmethod": "讯飞输入法",
+        "com.tailscale.ipn": "Tailscale",
+        "com.wireguard.android": "WireGuard",
+        "com.microsoft.emmx": "Edge",
+        "com.netease.uuremote": "UU远程",
+        "com.android.settings": "设置",
+        "com.android.chrome": "Chrome",
+        "com.android.vending": "Google Play",
+        "com.google.android.youtube": "YouTube",
+        "com.google.android.apps.maps": "Google 地图",
+        "com.spotify.music": "Spotify",
+        // 国内常用
+        "com.tencent.mm": "微信",
+        "com.tencent.mobileqq": "QQ",
+        "com.tencent.wework": "企业微信",
+        "com.sina.weibo": "微博",
+        "com.taobao.taobao": "淘宝",
+        "com.jingdong.app.mall": "京东",
+        "com.eg.android.alipaygphone": "支付宝",
+        "com.ss.android.ugc.aweme": "抖音",
+        "com.smile.gifmaker": "快手",
+        "tv.danmaku.bili": "哔哩哔哩",
+        "com.qiyi.video": "爱奇艺",
+        "com.tencent.qqlive": "腾讯视频",
+        "com.youku.phone": "优酷",
+        "com.dianping.v1": "大众点评"
+    ]
+
+    private static func displayName(_ pkg: String) -> String {
+        if let n = knownAppNames[pkg.lowercased()], !n.isEmpty { return n }
+        return shortName(pkg)
+    }
+
     /// 包名转可读名：com.kugou.android → Kugou；跳过 android / app / client 这类无信息后缀
     private static let genericTail: Set<String> = [
         "android", "app", "apps", "client", "mobile", "phone", "tv", "hd", "lite",
@@ -1085,8 +1154,11 @@ final class AdbClient: ObservableObject {
         var idx = parts.count - 1
         while idx > 0, genericTail.contains(parts[idx].lowercased()) { idx -= 1 }
         let raw = parts[idx]
-        let cleaned = raw.replacingOccurrences(of: "_", with: " ")
+        let cleaned = raw
+            .replacingOccurrences(of: "_", with: " ")
             .replacingOccurrences(of: "-", with: " ")
+            .replacingOccurrences(of: #"([a-z0-9])([A-Z])"#, with: "$1 $2", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? pkg : cleaned.capitalized
     }
 }

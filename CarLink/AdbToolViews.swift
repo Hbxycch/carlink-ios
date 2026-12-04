@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 struct AdbAppsView: View {
     @EnvironmentObject var adb: AdbClient
+    @EnvironmentObject var conn: ConnectionStore
     @EnvironmentObject var opLog: AdbOpLog
 
     /// 从快捷功能进入时预置意图：stop / uninstall
@@ -13,6 +14,8 @@ struct AdbAppsView: View {
 
     @State private var apps: [AdbAppInfo] = []
     @State private var allApps: [AdbAppInfo] = []
+    /// 车机服务在线时拿到的真名（PackageManager loadLabel），覆盖 ADB 侧猜测名
+    @State private var serviceNames: [String: String] = [:]
     @State private var query = ""
     @State private var scope = 0
     @State private var loading = false
@@ -23,6 +26,12 @@ struct AdbAppsView: View {
     @State private var pendingAction = "uninstall"
     @State private var toast: String?
 
+    /// 显示名：服务真名优先，其次内置映射 / 包名可读化
+    private func title(_ app: AdbAppInfo) -> String {
+        if let n = serviceNames[app.package], !n.isEmpty { return n }
+        return app.name
+    }
+
     private var filtered: [AdbAppInfo] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let base: [AdbAppInfo]
@@ -31,9 +40,15 @@ struct AdbAppsView: View {
         case 1: base = allApps.filter { $0.isSystem }
         default: base = allApps
         }
-        guard !q.isEmpty else { return base }
-        return base.filter {
-            $0.name.localizedCaseInsensitiveContains(q) || $0.package.localizedCaseInsensitiveContains(q)
+        let named = base.filter {
+            q.isEmpty
+            || title($0).localizedCaseInsensitiveContains(q)
+            || $0.package.localizedCaseInsensitiveContains(q)
+        }
+        return named.sorted {
+            let a = title($0), b = title($1)
+            if a != b { return a.localizedStandardCompare(b) == .orderedAscending }
+            return $0.package < $1.package
         }
     }
 
@@ -134,8 +149,8 @@ struct AdbAppsView: View {
             }
         } message: {
             Text(pendingAction == "uninstall"
-                 ? "将删除「\(pending?.name ?? "")」及其全部数据，不可撤销。"
-                 : "将强制停止「\(pending?.name ?? "")」，正在运行的任务会中断。")
+                 ? "将删除「\(pending.map { title($0) } ?? "")」及其全部数据，不可撤销。"
+                 : "将强制停止「\(pending.map { title($0) } ?? "")」，正在运行的任务会中断。")
         }
         .overlay(alignment: .bottom) { toastBar }
     }
@@ -147,7 +162,7 @@ struct AdbAppsView: View {
                 Image(systemName: "app.fill")
                     .foregroundStyle(app.isSystem ? CL.orange : CL.blue)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(app.name).font(.system(size: 12.5, weight: .medium))
+                    Text(title(app)).font(.system(size: 12.5, weight: .medium))
                     Text(app.package)
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(.tertiary)
@@ -203,10 +218,25 @@ struct AdbAppsView: View {
             if list.isEmpty {
                 loadError = "车机返回了空列表，可能是包管理器权限受限，点重试再来一次"
             }
+            await loadServiceNames()
         } catch {
             loadError = error.localizedDescription
             opLog.add("读取应用列表失败", detail: error.localizedDescription, ok: false)
         }
+    }
+
+    /// 车机服务在线时用 PackageManager 的真名覆盖（ADB 侧读不到系统 label）
+    private func loadServiceNames() async {
+        guard conn.isConnected, let api = conn.client else { return }
+        guard let d = try? await api.deviceAppsDict(scope: "all") else { return }
+        let list = (d["apps"] as? [[String: Any]]) ?? []
+        var map: [String: String] = [:]
+        for a in list {
+            guard let pkg = a["package"] as? String else { continue }
+            let name = (a["name"] as? String) ?? ""
+            if !name.isEmpty, name != pkg { map[pkg] = name }
+        }
+        if !map.isEmpty { serviceNames = map }
     }
 
     private func perform(_ action: String, _ app: AdbAppInfo) async {
@@ -223,10 +253,10 @@ struct AdbAppsView: View {
                 allApps.removeAll { $0.package == app.package }
             }
             let verb = action == "start" ? "启动" : (action == "stop" ? "关闭" : "卸载")
-            opLog.add("\(verb)应用 · \(app.name)", detail: app.package)
-            flash("已\(verb) \(app.name)")
+            opLog.add("\(verb)应用 · \(title(app))", detail: app.package)
+            flash("已\(verb) \(title(app))")
         } catch {
-            opLog.add("\(action)失败 · \(app.name)", detail: error.localizedDescription, ok: false)
+            opLog.add("\(action)失败 · \(title(app))", detail: error.localizedDescription, ok: false)
             flash(error.localizedDescription)
         }
     }
