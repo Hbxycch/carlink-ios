@@ -16,6 +16,8 @@ struct AdbAppsView: View {
     @State private var query = ""
     @State private var scope = 0
     @State private var loading = false
+    @State private var loadError: String?
+    @State private var startedAt: Date?
     @State private var busyPkg: String?
     @State private var pending: AdbAppInfo?
     @State private var pendingAction = "uninstall"
@@ -60,10 +62,38 @@ struct AdbAppsView: View {
 
             Section {
                 if loading {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("正在读取应用列表…").font(.subheadline).foregroundStyle(.secondary)
+                    HStack(alignment: .top, spacing: 8) {
+                        ProgressView().padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("正在读取应用列表…").font(.subheadline)
+                            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                                Text(elapsedText(now: ctx.date))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
                     }
+                    .padding(.vertical, 2)
+                } else if let loadError {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("读取失败", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CL.orange)
+                        Text(loadError)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            Button("重试") { Task { await load() } }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            if !adb.isConnected {
+                                Text("ADB 已断开，请返回上一页重连")
+                                    .font(.caption2).foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
                 } else {
                     ForEach(filtered) { app in
                         appRow(app)
@@ -73,7 +103,7 @@ struct AdbAppsView: View {
                     }
                 }
             } header: {
-                Text("\(filtered.count) 个应用")
+                Text(loading ? "读取中" : "\(filtered.count) 个应用")
             } footer: {
                 Text("CarLink 自身不列出。系统应用卸载只对当前用户生效，恢复出厂可回滚。")
             }
@@ -83,10 +113,14 @@ struct AdbAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                Button { Task { await load() } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .disabled(loading)
             }
         }
         .task { await load() }
+        .refreshable { await load() }
         .alert("确认操作？", isPresented: Binding(
             get: { pending != nil },
             set: { if !$0 { pending = nil } }
@@ -144,14 +178,34 @@ struct AdbAppsView: View {
         .padding(.vertical, 3)
     }
 
+    private func elapsedText(now: Date) -> String {
+        guard let startedAt else { return "请稍候" }
+        let s = max(0, Int(now.timeIntervalSince(startedAt)))
+        if s < 3 { return "已用 \(s) 秒" }
+        if s < 15 { return "已用 \(s) 秒 · 车机包管理器较慢，正常" }
+        return "已用 \(s) 秒 · 超过 40 秒会自动失败并提示原因"
+    }
+
     private func load() async {
+        guard !loading else { return }
         loading = true
+        loadError = nil
+        startedAt = Date()
         defer { loading = false }
+        guard adb.isConnected else {
+            loadError = "ADB 未连接，请返回上一页重新连接"
+            return
+        }
         do {
-            allApps = try await adb.listApps(includeSystem: true)
-            apps = allApps
+            let list = try await adb.listApps(includeSystem: true)
+            allApps = list
+            apps = list
+            if list.isEmpty {
+                loadError = "车机返回了空列表，可能是包管理器权限受限，点重试再来一次"
+            }
         } catch {
-            flash("读取失败：\(error.localizedDescription)")
+            loadError = error.localizedDescription
+            opLog.add("读取应用列表失败", detail: error.localizedDescription, ok: false)
         }
     }
 
