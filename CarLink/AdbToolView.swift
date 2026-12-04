@@ -50,6 +50,7 @@ struct AdbToolView: View {
     @State private var portText = "5555"
     @State private var recent = AdbClient.loadRecent()
     @State private var busy = false
+    @State private var launching = false
     @State private var toast: String?
     @State private var showMore = false
 
@@ -71,6 +72,7 @@ struct AdbToolView: View {
 
                 if isOn {
                     deviceCard
+                    launchCard
                     quickSection
                     logSection
                 } else {
@@ -271,6 +273,45 @@ struct AdbToolView: View {
         }
     }
 
+    /// 打开车机端：车机服务没起来时，这是最快让 App 上线的方式
+    private var launchCard: some View {
+        Button {
+            Task { await launchCarLink() }
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(CL.blue.opacity(0.12))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(CL.blue)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("打开车机端 CarLink")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text("走 am start 直接拉起，不需要车机服务在线")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if launching {
+                    ProgressView().scaleEffect(0.8)
+                } else {
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(CL.blue)
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
+        }
+        .buttonStyle(.plain)
+        .disabled(launching)
+    }
+
     private var quickSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -383,6 +424,21 @@ struct AdbToolView: View {
         toast = s
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
             if toast == s { toast = nil }
+        }
+    }
+
+    private func launchCarLink() async {
+        guard !launching else { return }
+        launching = true
+        defer { launching = false }
+        do {
+            let out = try await adb.launchCarLink()
+            let trimmed = out.trimmingCharacters(in: .whitespacesAndNewlines)
+            opLog.add("打开车机端", detail: trimmed.isEmpty ? "已下发启动指令" : String(trimmed.prefix(70)))
+            flash("已唤起车机端")
+        } catch {
+            opLog.add("打开车机端失败", detail: error.localizedDescription, ok: false)
+            flash(error.localizedDescription)
         }
     }
 

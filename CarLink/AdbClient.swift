@@ -304,6 +304,22 @@ final class AdbClient: ObservableObject {
         try await shell("am force-stop \(pkg)", timeout: 20)
     }
 
+    /// 拉起车机端 CarLink（不依赖车机服务是否在线）
+    func launchCarLink() async throws -> String {
+        let pkg = "com.zood.carlink"
+        let out = try await shell("am start -n \(pkg)/.MainActivity", timeout: 20)
+        let lower = out.lowercased()
+        if lower.contains("error") || lower.contains("does not exist") {
+            let alt = try await shell("monkey -p \(pkg) -c android.intent.category.LAUNCHER 1", timeout: 20)
+            let altLower = alt.lowercased()
+            if altLower.contains("no activities found") || altLower.contains("aborted") {
+                throw AdbError.proto("车机上没找到 CarLink（可能未安装或被停用）")
+            }
+            return alt
+        }
+        return out
+    }
+
     func uninstallApp(_ pkg: String) async throws -> String {
         try await shell("pm uninstall \(pkg)", timeout: 40)
     }
