@@ -246,7 +246,7 @@ struct AdbScreenshotView: View {
                 .disabled(image == nil)
             }
 
-            Section(header: Text("说明")) {
+            Section("说明") {
                 Text("截图走 adb shell screencap，不经过 CarLink 服务。4K 画面回传约 1–3 秒。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -320,7 +320,7 @@ struct AdbToolInstallView: View {
 
     var body: some View {
         List {
-            Section(header: Text("状态")) {
+            Section("状态") {
                 HStack {
                     Label("ADB 通道", systemImage: "cable.connector")
                     Spacer()
@@ -334,7 +334,7 @@ struct AdbToolInstallView: View {
                 }
             }
 
-            Section(header: Text("APK")) {
+            Section("APK") {
                 Button {
                     showPicker = true
                 } label: {
@@ -360,19 +360,19 @@ struct AdbToolInstallView: View {
                     }
                 }
                 .disabled(busy || picked == nil || !adb.isConnected)
-            } footer: {
                 Text("经 ADB 推送到 /data/local/tmp 后执行 pm install -r，覆盖安装保留数据，签名需一致。上限 200 MB。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
 
             if !result.isEmpty {
-                Section(header: Text("安装结果")) {
+                Section("安装结果") {
                     Text(result)
                         .font(.system(size: 11, design: .monospaced))
                         .textSelection(.enabled)
                 }
             }
 
-            Section(header: Text("说明")) {
+            Section("说明") {
                 Text("不允许覆盖 CarLink 自身承载的组件；升级车机端请走 OTA。")
                     .font(.footnote).foregroundStyle(.secondary)
             }

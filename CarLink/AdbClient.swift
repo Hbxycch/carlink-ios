@@ -536,8 +536,8 @@ final class AdbClient: ObservableObject {
             kSecReturnRef as String: true
         ]
         var item: CFTypeRef?
-        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-           let found = item as! SecKey {
+        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess {
+            let found = item as! SecKey
             privateKey = found
             return found
         }
