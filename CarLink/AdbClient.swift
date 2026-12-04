@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import CryptoKit
 import Security
 
@@ -168,7 +167,7 @@ final class AdbClient: ObservableObject {
 
     private let gate = AdbGate()
 
-    private var connection: NWConnection?
+    private var socket: AdbSocket?
     private var readTask: Task<Void, Never>?
     private var nextLocalId: UInt32 = 1
     private var maxPayload = 64 * 1024
@@ -176,8 +175,11 @@ final class AdbClient: ObservableObject {
     private var privateKey: SecKey?
     private var terminalError: Error?
     private var didNotifyAuthPrompt = false
-    /// 主动断开时忽略 NWConnection 的 cancelled 回调，避免误报连接失败
+    /// 主动断开时忽略关闭回调，避免误报连接失败
     private var manualDisconnect = false
+    /// 日志里用的连接目标：连接成功前 host/port 还没写入，先用这里
+    private var traceHost = ""
+    private var tracePort = 0
 
     private let lock = NSLock()
     private var frames: [AdbFrame] = []
@@ -185,7 +187,7 @@ final class AdbClient: ObservableObject {
 
     deinit {
         readTask?.cancel()
-        connection?.cancel()
+        socket?.close()
     }
 
     // MARK: - 生命周期
@@ -200,7 +202,8 @@ final class AdbClient: ObservableObject {
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw AdbError.invalidAddress }
         let p = port > 0 && port <= 65535 ? port : 5555
-        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(p)) else { throw AdbError.invalidAddress }
+        traceHost = trimmed
+        tracePort = p
 
         manualDisconnect = false
         publish { self.state = .connecting }
@@ -214,9 +217,17 @@ final class AdbClient: ObservableObject {
         frameWaiter = nil
         lock.unlock()
 
+        let t0 = Date()
+        func record(_ ok: Bool, _ detail: String) {
+            AdbTraceLog.shared.add(host: trimmed, port: p, phase: "连接",
+                                   command: "connect \(trimmed):\(p)", ok: ok,
+                                   ms: Int(Date().timeIntervalSince(t0) * 1000),
+                                   output: detail)
+        }
+
         do {
             try await gate.run { () async throws -> Void in
-                try await self.handshake(host: trimmed, port: p, nwPort: nwPort)
+                try await self.handshake(host: trimmed, port: p)
                 // 自检：握手成功不等于 shell 通道可用，先跑一条最小命令
                 let probe = try await self.shellLocked("echo carlink-adb-ok", timeout: 12)
                 guard probe.contains("carlink-adb-ok") else {
@@ -230,7 +241,9 @@ final class AdbClient: ObservableObject {
                 }
                 Self.upsertDevice(host: trimmed, port: p, name: "")
             }
+            record(true, "TCP 已建立 · CNXN 握手通过 · shell 自检通过")
         } catch {
+            record(false, error.localizedDescription)
             // 授权弹窗没人点，最终表现也是超时；给一句能照着做的提示
             if didNotifyAuthPrompt, case AdbError.timeout = error {
                 let e = AdbError.auth("车机上没有点「允许调试」")
@@ -265,8 +278,8 @@ final class AdbClient: ObservableObject {
         manualDisconnect = true
         readTask?.cancel()
         readTask = nil
-        connection?.cancel()
-        connection = nil
+        socket?.close()
+        socket = nil
         lock.lock()
         frames.removeAll()
         let waiter = frameWaiter
@@ -280,27 +293,20 @@ final class AdbClient: ObservableObject {
         }
     }
 
-    private func handshake(host: String, port: Int, nwPort: NWEndpoint.Port) async throws {
-        let conn = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .tcp)
-        connection = conn
-        conn.stateUpdateHandler = { [weak self] s in
-            switch s {
-            case .failed(let e):
-                self?.finish(AdbError.transport(e.localizedDescription))
-            case .cancelled:
-                guard self?.manualDisconnect == false else { return }
-                self?.finish(AdbError.closed)
-            default:
-                break
-            }
+    private func handshake(host: String, port: Int) async throws {
+        let s = AdbSocket()
+        do {
+            try await s.connect(host: host, port: port, timeout: 8)
+        } catch {
+            throw error
         }
-        conn.start(queue: DispatchQueue.global(qos: .userInitiated))
+        socket = s
         startReadLoop()
 
         let banner = Data("host::\0".utf8)
         try await sendFrame(Self.cmdCNXN, arg0: 0x01000000, arg1: 262_144, payload: banner)
-        // AUTH 公钥流程要等用户在车机屏幕上点「允许调试」，给足时间
-        let resp = try await awaitFrame(timeout: 90)
+        // adbd 会在 1 秒内回 CNXN；这不是授权等待，不需要 90 秒
+        let resp = try await awaitFrame(timeout: 20)
         guard resp.command == Self.cmdCNXN else { throw AdbError.proto("握手响应异常") }
         maxPayload = min(max(1024, Int(resp.arg1)), 262_144)
     }
@@ -321,7 +327,7 @@ final class AdbClient: ObservableObject {
     }
 
     func refreshDeviceInfo() async {
-        guard connection != nil else { return }
+        guard socket != nil else { return }
         let info = try? await gate.run { try await self.loadDeviceInfoLocked() }
         if let info {
             publish {
@@ -469,6 +475,7 @@ final class AdbClient: ObservableObject {
     private func shellLocked(_ command: String,
                              timeout: TimeInterval,
                              abortOnTimeout: Bool = true) async throws -> String {
+        let t0 = Date()
         do {
             let (id, _) = try await openChannelLocked("shell:" + command)
             var out = Data()
@@ -482,11 +489,15 @@ final class AdbClient: ObservableObject {
                     try await sendFrame(Self.cmdOKAY, arg0: id, arg1: f.arg0)
                 } else if f.command == Self.cmdCLSE && f.arg1 == id {
                     try? await sendFrame(Self.cmdOKAY, arg0: id, arg1: f.arg0)
-                    return String(decoding: out, as: UTF8.self)
+                    let text = String(decoding: out, as: UTF8.self)
+                    traceCommand(command, ok: true, from: t0, output: text)
+                    return text
                 }
                 // 其它通道/握手残留帧直接丢弃；串行闸门保证没有并发通道
             }
         } catch {
+            traceCommand(command, ok: false, from: t0,
+                         output: (error as? AdbError)?.errorDescription ?? error.localizedDescription)
             // 超时后 socket 上的帧序已不可信，主动断开，避免下一次操作卡在死连接上
             if case AdbError.timeout = error, abortOnTimeout {
                 abortSocket(reason: "命令超时：\(String(command.prefix(48)))")
@@ -495,21 +506,54 @@ final class AdbClient: ObservableObject {
         }
     }
 
+    private func traceCommand(_ command: String, ok: Bool, from t0: Date, output: String) {
+        let h = traceHost.isEmpty ? host : traceHost
+        let p = tracePort == 0 ? port : tracePort
+        AdbTraceLog.shared.add(host: h, port: p, phase: "命令", command: command,
+                               ok: ok, ms: Int(Date().timeIntervalSince(t0) * 1000),
+                               output: Self.summarize(output))
+    }
+
+    /// 大输出（截图 base64、应用列表）只留头尾，避免日志被一个命令塞满
+    private static func summarize(_ text: String) -> String {
+        guard text.count > 2000 else { return text }
+        let head = String(text.prefix(800))
+        let tail = String(text.suffix(400))
+        return head + "\n…（中间省略 \(text.count - 1200) 字符）…\n" + tail
+    }
+
     private func uploadLocked(_ data: Data, to remotePath: String) async throws {
-        let (id, remote) = try await openChannelLocked("shell:cat > \(remotePath)")
-        let chunkSize = max(1024, min(maxPayload - 64, 32 * 1024))
-        var offset = 0
-        while offset < data.count {
-            let end = min(offset + chunkSize, data.count)
-            try await writeChannelLocked(id, remote, data.subdata(in: offset..<end))
-            offset = end
+        let t0 = Date()
+        do {
+            let (id, remote) = try await openChannelLocked("shell:cat > \(remotePath)")
+            let chunkSize = max(1024, min(maxPayload - 64, 32 * 1024))
+            var offset = 0
+            while offset < data.count {
+                let end = min(offset + chunkSize, data.count)
+                try await writeChannelLocked(id, remote, data.subdata(in: offset..<end))
+                offset = end
+            }
+            await closeChannel(id, remote)
+            let h = traceHost.isEmpty ? host : traceHost
+            let p = tracePort == 0 ? port : tracePort
+            AdbTraceLog.shared.add(host: h, port: p, phase: "推送",
+                                   command: "push \(remotePath)", ok: true,
+                                   ms: Int(Date().timeIntervalSince(t0) * 1000),
+                                   output: "\(data.count) 字节")
+        } catch {
+            let h = traceHost.isEmpty ? host : traceHost
+            let p = tracePort == 0 ? port : tracePort
+            AdbTraceLog.shared.add(host: h, port: p, phase: "推送",
+                                   command: "push \(remotePath)", ok: false,
+                                   ms: Int(Date().timeIntervalSince(t0) * 1000),
+                                   output: (error as? AdbError)?.errorDescription ?? error.localizedDescription)
+            throw error
         }
-        await closeChannel(id, remote)
     }
 
     private func openChannelLocked(_ service: String) async throws -> (UInt32, UInt32) {
-        // 用 connection 判活而不是 state：连接自检阶段 state 还没置成 connected
-        guard connection != nil else { throw AdbError.notConnected }
+        // 用 socket 判活而不是 state：连接自检阶段 state 还没置成 connected
+        guard socket != nil else { throw AdbError.notConnected }
         let id = takeLocalId()
         let payload = Data((service + "\0").utf8)
         try await sendFrame(Self.cmdOPEN, arg0: id, arg1: 0, payload: payload)
@@ -687,30 +731,14 @@ final class AdbClient: ObservableObject {
     }
 
     private func pump(_ buf: ByteBuffer) async throws {
-        while true {
-            guard let conn = connection else { throw AdbError.notConnected }
-            let chunk: Data = try await withCheckedThrowingContinuation { cont in
-                conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, complete, error in
-                    if let e = error {
-                        cont.resume(throwing: AdbError.transport(e.localizedDescription))
-                    } else if let d = data, !d.isEmpty {
-                        cont.resume(returning: d)
-                    } else if complete {
-                        cont.resume(throwing: AdbError.closed)
-                    } else {
-                        cont.resume(returning: Data())
-                    }
-                }
-            }
-            if !chunk.isEmpty {
-                buf.data.append(chunk)
-                return
-            }
-        }
+        guard let s = socket else { throw AdbError.notConnected }
+        let chunk = try await s.read(max: 64 * 1024)
+        if chunk.isEmpty { throw AdbError.closed }
+        buf.data.append(chunk)
     }
 
     private func sendFrame(_ command: UInt32, arg0: UInt32 = 0, arg1: UInt32 = 0, payload: Data = Data()) async throws {
-        guard let conn = connection else { throw AdbError.notConnected }
+        guard let s = socket else { throw AdbError.notConnected }
         var out = Data()
         out.append(contentsOf: Self.bytes(command))
         out.append(contentsOf: Self.bytes(arg0))
@@ -722,12 +750,7 @@ final class AdbClient: ObservableObject {
         out.append(contentsOf: Self.bytes(command ^ 0xFFFFFFFF))
         out.append(payload)
 
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            conn.send(content: out, completion: .contentProcessed { err in
-                if let e = err { cont.resume(throwing: AdbError.transport(e.localizedDescription)) }
-                else { cont.resume() }
-            })
-        }
+        try await s.write(out)
     }
 
     private func awaitFrame(timeout: TimeInterval) async throws -> AdbFrame {
@@ -780,12 +803,12 @@ final class AdbClient: ObservableObject {
 
     /// 通道中断/超时：socket 帧序已不可信，直接断开，避免后续操作卡在死连接上
     private func abortSocket(reason: String) {
-        guard connection != nil else { return }
+        guard socket != nil else { return }
         manualDisconnect = true
         readTask?.cancel()
         readTask = nil
-        connection?.cancel()
-        connection = nil
+        socket?.close()
+        socket = nil
         lock.lock()
         frames.removeAll()
         let w = frameWaiter
@@ -806,11 +829,12 @@ final class AdbClient: ObservableObject {
         frameWaiter = nil
         lock.unlock()
         w?.continuation.resume(throwing: error)
-        // 先置位，避免 connection.cancel() 触发的 .cancelled 回调覆盖掉真实错误
+        // 先置位，避免关闭回调覆盖掉真实错误
         manualDisconnect = true
         readTask?.cancel()
         readTask = nil
-        connection?.cancel()
+        socket?.close()
+        socket = nil
         publish {
             self.lastError = error.localizedDescription
             self.state = .failed(error.localizedDescription)

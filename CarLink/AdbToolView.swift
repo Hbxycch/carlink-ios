@@ -45,6 +45,7 @@ struct AdbToolView: View {
     @EnvironmentObject var adb: AdbClient
     @EnvironmentObject var conn: ConnectionStore
     @EnvironmentObject var opLog: AdbOpLog
+    @ObservedObject private var trace = AdbTraceLog.shared
 
     @State private var address = ""
     @State private var portText = "5555"
@@ -89,6 +90,11 @@ struct AdbToolView: View {
         .navigationTitle("ADB 工具")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { AdbTraceView() } label: {
+                    Image(systemName: "list.bullet.rectangle")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showMore = true
@@ -398,6 +404,21 @@ struct AdbToolView: View {
                     .padding(.vertical, 5)
                 }
             }
+            NavigationLink { AdbTraceView() } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "terminal")
+                    Text("全部命令日志").font(.system(size: 11.5))
+                    Spacer()
+                    Text("\(trace.items.count) 条")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.top, 7)
+            }
+            .buttonStyle(.plain)
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
