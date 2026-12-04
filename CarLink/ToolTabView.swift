@@ -182,14 +182,14 @@ struct ToolTabView: View {
         )
     }
 
-    // MARK: 8 宫格
+    // MARK: 宫格
 
     private var grid: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("维修与运维").font(.system(size: 11.5, weight: .semibold))
                 Spacer()
-                Text("8 个入口").font(.system(size: 9.5)).foregroundStyle(.tertiary)
+                Text("9 个入口").font(.system(size: 9.5)).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 2)
 
@@ -238,6 +238,11 @@ struct ToolTabView: View {
                 NavigationLink { AdbToolView() } label: {
                     tile("ADB 工具", "独立通道", "cable.connector", .green)
                 }
+
+                // 走 adbd，不依赖车机端服务；未连时页内直接连
+                NavigationLink { AdbSettingsView() } label: {
+                    tile("打开设置", "车机 / 系统", "gearshape", .indigo)
+                }
             }
             .buttonStyle(.plain)
         }
@@ -246,7 +251,7 @@ struct ToolTabView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(CL.line, lineWidth: 0.8))
     }
 
-    private enum Tint { case blue, purple, orange, teal, pink, gray, yellow, green }
+    private enum Tint { case blue, purple, orange, teal, pink, gray, yellow, green, indigo }
 
     private func tile(_ title: String, _ sub: String, _ icon: String, _ tint: Tint) -> some View {
         VStack(spacing: 4) {
@@ -293,6 +298,9 @@ struct ToolTabView: View {
             ? UIColor(white: 0.24, alpha: 1)
             : UIColor(white: 0.94, alpha: 1) })
         case .green: return CL.green.opacity(0.14)
+        case .indigo: return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+            ? UIColor(red: 0.12, green: 0.15, blue: 0.34, alpha: 1)
+            : UIColor(red: 0.918, green: 0.937, blue: 0.996, alpha: 1) })
         }
     }
 
@@ -316,6 +324,9 @@ struct ToolTabView: View {
             : UIColor(red: 0.659, green: 0.475, blue: 0.110, alpha: 1) })
         case .gray: return .secondary
         case .green: return CL.green
+        case .indigo: return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+            ? UIColor(red: 0.66, green: 0.76, blue: 0.99, alpha: 1)
+            : UIColor(red: 0.204, green: 0.353, blue: 0.780, alpha: 1) })
         }
     }
 

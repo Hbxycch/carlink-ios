@@ -372,6 +372,7 @@ struct AdbToolView: View {
         case "reboot", "power": AdbPowerView(powerOff: id == "power")
         case "screen": AdbScreenView()
         case "density": AdbDensityView()
+        case "settings": AdbSettingsView()
         case "shortcuts": AdbShortcutsView()
         default: AdbHelpSheet()
         }
@@ -499,6 +500,7 @@ struct AdbToolView: View {
         Quick(id: "power", title: "关机", sub: "二次确认", icon: "power", danger: true),
         Quick(id: "screen", title: "熄屏 / 点亮", sub: "KEYCODE", icon: "moon.zzz"),
         Quick(id: "density", title: "屏幕密度", sub: "DPI", icon: "textformat.size"),
+        Quick(id: "settings", title: "打开设置", sub: "车机 / 系统", icon: "gearshape"),
         Quick(id: "shortcuts", title: "快捷指令", sub: "本地管理", icon: "bolt.horizontal")
     ]
 }

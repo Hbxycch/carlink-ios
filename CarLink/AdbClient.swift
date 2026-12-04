@@ -370,6 +370,43 @@ final class AdbClient: ObservableObject {
         return out
     }
 
+    /// 拉开机设置页。默认厂商「车机设置」，system=TRUE 走 Android 设置。
+    /// 逐条尝试，第一条真正拉起前台的就返回；am 的成败只能靠输出文本判断。
+    func openSettings(system: Bool = false) async throws -> String {
+        let attempts: [(String, String)] = system
+            ? [("Android 设置", "am start -a android.settings.SETTINGS"),
+               ("设置主页", "am start -n com.android.settings/.homepage.SettingsHomepageActivity")]
+            : [("车机设置", "am start -n com.qf.carsettings/.activity.CarSettingsActivity"),
+               ("Android 设置", "am start -a android.settings.SETTINGS"),
+               ("设置主页", "am start -n com.android.settings/.homepage.SettingsHomepageActivity")]
+        var last = ""
+        for (label, cmd) in attempts {
+            let out: String
+            do {
+                out = try await shell(cmd, timeout: 15)
+            } catch {
+                // 一条拉不起来不影响下一条；只有全挂才报错
+                last = error.localizedDescription
+                if case AdbError.timeout = error { throw error }
+                continue
+            }
+            if Self.amFailed(out) {
+                last = out.trimmingCharacters(in: .whitespacesAndNewlines)
+                continue
+            }
+            return "已打开\(label)"
+        }
+        throw AdbError.proto(last.isEmpty ? "车机上没有可用的设置入口" : String(last.prefix(160)))
+    }
+
+    /// am 没有可靠的退出码，只能看输出：出现 Starting / brought to the front 才算成功
+    private static func amFailed(_ out: String) -> Bool {
+        let s = out.lowercased()
+        if s.contains("starting:") { return false }
+        if s.contains("brought to the front") { return false }
+        return true
+    }
+
     func uninstallApp(_ pkg: String) async throws -> String {
         try await shell("pm uninstall \(pkg)", timeout: 40)
     }
