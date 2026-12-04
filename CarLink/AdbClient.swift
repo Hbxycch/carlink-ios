@@ -185,6 +185,12 @@ final class AdbClient: ObservableObject {
         publish { self.lastError = nil }
         didSendPublicKey = false
         didNotifyAuthPrompt = false
+        // disconnect() 会把 terminalError 置成 closed，不清掉的话握手第一帧就抛「连接已断开」
+        lock.lock()
+        terminalError = nil
+        frames.removeAll()
+        frameWaiter = nil
+        lock.unlock()
 
         do {
             try await gate.run { () async throws -> Void in
