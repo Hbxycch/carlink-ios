@@ -537,7 +537,7 @@ final class AdbClient: ObservableObject {
         ]
         var item: CFTypeRef?
         if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-           let found = item as? SecKey {
+           let found = item as! SecKey {
             privateKey = found
             return found
         }
@@ -583,10 +583,10 @@ final class AdbClient: ObservableObject {
         while exponent.first == 0 { exponent = exponent.dropFirst() }
 
         var blob = Data()
-        var ml = UInt32(modulus.count).littleEndian
+        let ml = UInt32(modulus.count).littleEndian
         blob.append(contentsOf: Self.bytes(ml))
         blob.append(Data(modulus.reversed()))
-        var el = UInt32(exponent.count).littleEndian
+        let el = UInt32(exponent.count).littleEndian
         blob.append(contentsOf: Self.bytes(el))
         blob.append(Data(exponent.reversed()))
         return blob.base64EncodedString() + " carlink@ios"

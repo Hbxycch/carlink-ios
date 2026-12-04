@@ -429,14 +429,14 @@ struct AdbHelpSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("这是什么") {
+                Section(header: Text("这是什么")) {
                     Text("ADB 工具通过手机直连车机的 adbd（无线调试 5555 / 9876），不经过 CarLink 车机端服务。车机 App 未启动、版本过旧、无障碍未开时同样可用。")
                 }
-                Section("使用前") {
+                Section(header: Text("使用前")) {
                     Text("车机需开启：设置 › 开发者选项 › 无线调试。首次连接车机会弹「允许调试」，必须点允许。")
                     Text("截图走 screencap，安装走 pm install，均为 root 级 ADB 能力。")
                 }
-                Section("边界") {
+                Section(header: Text("边界")) {
                     Text("ADB 不支持相对位移鼠标。本工具不提供飞鼠；飞鼠请走工具页的 CarLink 通道。")
                 }
             }
