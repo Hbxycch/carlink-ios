@@ -253,9 +253,10 @@ struct AdbToolView: View {
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.secondary)
             if let info = adb.deviceInfo {
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     chip("Android", info.android)
                     chip("分辨率", info.resolution)
+                    chip("密度", info.density.isEmpty ? "" : "\(info.density) dpi")
                     chip("运行", info.uptime)
                 }
             }
@@ -364,6 +365,7 @@ struct AdbToolView: View {
         case "info": AdbDeviceInfoView()
         case "reboot", "power": AdbPowerView(powerOff: id == "power")
         case "screen": AdbScreenView()
+        case "density": AdbDensityView()
         case "shortcuts": AdbShortcutsView()
         default: AdbHelpSheet()
         }
@@ -475,6 +477,7 @@ struct AdbToolView: View {
         Quick(id: "reboot", title: "重启", sub: "二次确认", icon: "arrow.clockwise", danger: true),
         Quick(id: "power", title: "关机", sub: "二次确认", icon: "power", danger: true),
         Quick(id: "screen", title: "熄屏 / 点亮", sub: "KEYCODE", icon: "moon.zzz"),
+        Quick(id: "density", title: "屏幕密度", sub: "DPI", icon: "textformat.size"),
         Quick(id: "shortcuts", title: "快捷指令", sub: "本地管理", icon: "bolt.horizontal")
     ]
 }

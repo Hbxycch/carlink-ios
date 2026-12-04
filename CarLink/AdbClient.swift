@@ -63,11 +63,33 @@ struct AdbDeviceInfo {
     var resolution = ""
     var uptime = ""
     var secure = ""
+    var density = ""
 
     var displayName: String {
         if brand.isEmpty { return model.isEmpty ? "Android 设备" : model }
         return "\(brand) \(model)"
     }
+}
+
+/// wm density 的三种状态：物理值、覆盖值（nil 表示跟随系统）、当前生效值
+struct AdbDensity: Equatable {
+    var physical: Int = 0
+    var override: Int?
+    var effective: Int = 0
+    var resolution: String = ""
+
+    var isOverridden: Bool { override != nil }
+}
+
+/// 最近连接过的设备（带上次成功时间）
+struct AdbRecentDevice: Identifiable, Codable, Hashable {
+    var host: String
+    var port: Int
+    var name: String
+    var lastAt: Date
+
+    var id: String { "\(host):\(port)" }
+    var address: String { "\(host):\(port)" }
 }
 
 struct AdbAppInfo: Identifiable, Hashable {
@@ -206,7 +228,7 @@ final class AdbClient: ObservableObject {
                     self.state = .connected
                     self.lastError = nil
                 }
-                Self.addRecent("\(trimmed):\(p)")
+                Self.upsertDevice(host: trimmed, port: p, name: "")
             }
         } catch {
             // 授权弹窗没人点，最终表现也是超时；给一句能照着做的提示
@@ -221,6 +243,22 @@ final class AdbClient: ObservableObject {
 
         // 设备信息异步补读，不阻塞连接返回
         Task { await self.refreshDeviceInfo() }
+    }
+
+    /// 只给 IP 时按 9876 → 5555 顺序试端口。
+    /// K706 这类盒子 adbd 挂在 9876，标准无线调试是 5555；授权失败不换端口重试。
+    func connectAuto(host: String, ports: [Int] = [9876, 5555]) async throws {
+        var last: Error = AdbError.invalidAddress
+        for p in ports {
+            do {
+                try await connect(host: host, port: p)
+                return
+            } catch {
+                if case AdbError.auth = error { throw error }
+                last = error
+            }
+        }
+        throw last
     }
 
     func disconnect() {
@@ -286,7 +324,11 @@ final class AdbClient: ObservableObject {
         guard connection != nil else { return }
         let info = try? await gate.run { try await self.loadDeviceInfoLocked() }
         if let info {
-            publish { self.deviceInfo = info }
+            publish {
+                self.deviceInfo = info
+                // 设备名要等 getprop 回来才知道，补写一次到最近设备
+                Self.upsertDevice(host: self.host, port: self.port, name: info.displayName)
+            }
         }
     }
 
@@ -359,6 +401,67 @@ final class AdbClient: ObservableObject {
 
     func recentLogs() async throws -> String {
         try await shell("logcat -d -t 200", timeout: 30)
+    }
+
+    // MARK: - 屏幕密度
+
+    /// android 侧 overlay 的安全区间；超出会被 wm 拒绝或把界面缩到不可用
+    static let densityRange = 72...640
+
+    func loadDensity() async throws -> AdbDensity {
+        let raw = try await shell("wm density; echo @@SIZE@@; wm size", timeout: 20)
+        let d = Self.parseDensity(raw)
+        guard d.effective > 0 else { throw AdbError.proto("读不到当前密度") }
+        return d
+    }
+
+    func setDensity(_ value: Int) async throws -> AdbDensity {
+        guard Self.densityRange.contains(value) else {
+            throw AdbError.proto("密度需在 \(Self.densityRange.lowerBound)–\(Self.densityRange.upperBound) 之间")
+        }
+        return try await applyDensity("wm density \(value)")
+    }
+
+    func resetDensity() async throws -> AdbDensity {
+        try await applyDensity("wm density reset")
+    }
+
+    /// 写-读合成一次往返：写完立刻回读，避免「静默失败」被当成成功
+    private func applyDensity(_ command: String) async throws -> AdbDensity {
+        let raw = try await shell("\(command); echo @@OK@@; wm density; echo @@SIZE@@; wm size", timeout: 40)
+        let lower = raw.lowercased()
+        if lower.contains("exception") || lower.contains("error:") || lower.contains("permission denied") {
+            throw AdbError.proto(Self.firstProblemLine(raw))
+        }
+        let d = Self.parseDensity(raw)
+        guard d.effective > 0 else { throw AdbError.proto("车机没有返回新的密度值") }
+        return d
+    }
+
+    static func parseDensity(_ raw: String) -> AdbDensity {
+        var d = AdbDensity()
+        for line in raw.split(separator: "\n") {
+            let s = line.trimmingCharacters(in: .whitespaces)
+            let low = s.lowercased()
+            if low.hasPrefix("physical density:") {
+                d.physical = Int(s.dropFirst("physical density:".count).trimmingCharacters(in: .whitespaces)) ?? 0
+            } else if low.hasPrefix("override density:") {
+                d.override = Int(s.dropFirst("override density:".count).trimmingCharacters(in: .whitespaces))
+            } else if low.hasPrefix("physical size:") {
+                d.resolution = String(s.dropFirst("physical size:".count)).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        d.effective = d.override ?? d.physical
+        return d
+    }
+
+    private static func firstProblemLine(_ raw: String) -> String {
+        let hit = raw.split(separator: "\n").first { line in
+            let l = line.lowercased()
+            return l.contains("exception") || l.contains("error") || l.contains("permission")
+        }
+        let text = hit.map { $0.trimmingCharacters(in: .whitespaces) } ?? "车机拒绝了这次密度修改"
+        return String(text.prefix(90))
     }
 
     // MARK: - 通道底层
@@ -468,7 +571,8 @@ final class AdbClient: ObservableObject {
             "getprop ro.serialno",
             "getprop ro.adb.secure",
             "cat /proc/uptime",
-            "wm size"
+            "wm size",
+            "wm density"
         ].joined(separator: "; ")
         let raw = try await shellLocked(cmd, timeout: 20)
         let lines = raw.split(separator: "\n", omittingEmptySubsequences: false).map {
@@ -489,6 +593,10 @@ final class AdbClient: ObservableObject {
         if let range = at(7).range(of: "Physical size: ") {
             info.resolution = String(at(7)[range.upperBound...]).trimmingCharacters(in: .whitespaces)
         }
+        // wm density 可能输出两行（物理 + 覆盖），用整体文本解析而不靠行号
+        let dens = Self.parseDensity(raw)
+        if dens.effective > 0 { info.density = "\(dens.effective)" }
+        if info.resolution.isEmpty { info.resolution = dens.resolution }
         return info
     }
 
@@ -836,6 +944,46 @@ final class AdbClient: ObservableObject {
 
     static func clearRecent() {
         UserDefaults.standard.removeObject(forKey: recentKey)
+    }
+
+    // MARK: 最近设备（带时间与设备名，供切换面板用）
+
+    static let deviceKey = "adb.recent.devices.v2"
+
+    static func loadDevices() -> [AdbRecentDevice] {
+        if let data = UserDefaults.standard.data(forKey: deviceKey),
+           let list = try? JSONDecoder().decode([AdbRecentDevice].self, from: data),
+           !list.isEmpty {
+            return list
+        }
+        // 从旧的纯文本记录迁移一次；时间未知用 distantPast 占位
+        return loadRecent().compactMap { item in
+            let parts = item.split(separator: ":")
+            guard let h = parts.first.map(String.init), !h.isEmpty else { return nil }
+            let p = parts.count > 1 ? (Int(parts[1]) ?? 5555) : 5555
+            return AdbRecentDevice(host: h, port: p, name: "", lastAt: .distantPast)
+        }
+    }
+
+    static func upsertDevice(host: String, port: Int, name: String) {
+        guard !host.isEmpty else { return }
+        let key = "\(host):\(port)"
+        var list = loadDevices()
+        let oldName = list.first { $0.id == key }?.name ?? ""
+        list.removeAll { $0.id == key }
+        list.insert(AdbRecentDevice(host: host, port: port,
+                                    name: name.isEmpty ? oldName : name,
+                                    lastAt: Date()), at: 0)
+        list = Array(list.prefix(6))
+        if let data = try? JSONEncoder().encode(list) {
+            UserDefaults.standard.set(data, forKey: deviceKey)
+        }
+        addRecent(key)
+    }
+
+    static func clearDevices() {
+        UserDefaults.standard.removeObject(forKey: deviceKey)
+        clearRecent()
     }
 
     // MARK: - 小工具

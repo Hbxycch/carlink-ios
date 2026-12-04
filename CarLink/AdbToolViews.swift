@@ -655,6 +655,7 @@ struct AdbDeviceInfoView: View {
                     kv("API", i.sdk)
                     kv("序列号", i.serial)
                     kv("分辨率", i.resolution)
+                    kv("密度", i.density.isEmpty ? "" : "\(i.density) dpi")
                     kv("运行时间", i.uptime)
                     kv("adb.secure", i.secure)
                 } header: {
