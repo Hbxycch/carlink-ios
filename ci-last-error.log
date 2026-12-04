@@ -1,4 +1,4 @@
-# CI 构建失败日志（run 57）
+# CI 构建失败日志（run 58）
 
 ## pod install
 Updating local specs repositories
@@ -12,6 +12,8 @@ Integrating client project
 Pod installation complete! There is 1 dependency from the Podfile and 1 total pod installed.
 
 ## xcodebuild（尾部 400 行）
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stddef-BOBENIPUAWSWN70XYJPZGVI35.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stddef-BOBENIPUAWSWN70XYJPZGVI35.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/ptrauth-4330CSPNK9G6JWBY9CU40PKI1.scan
@@ -26,13 +28,13 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_iso646-A18MVXSAZLFEN7BYYEPRERLYS.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_float-DST0HE3U0TAGJ64BCUROIK984.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_float-DST0HE3U0TAGJ64BCUROIK984.scan
-
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/TargetConditionals-EDI1KM4NXBWX5FXBTHE03P4QS.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/TargetConditionals-EDI1KM4NXBWX5FXBTHE03P4QS.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_float-DST0HE3U0TAGJ64BCUROIK984.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_float-DST0HE3U0TAGJ64BCUROIK984.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdarg-2KJZ3Z3D32VRDJVZR6KWVTIY6.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
@@ -46,6 +48,10 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_fenv-EQ8517Q028GUD4S3ZU50NYV0H.scan
 
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-DJKO1LZCQR9MC3MBN7XX5ZYXX.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-DJKO1LZCQR9MC3MBN7XX5ZYXX.scan
+
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_float-ALG49MN1KK0VXT97CMFHTOAWL.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_float-ALG49MN1KK0VXT97CMFHTOAWL.scan
@@ -53,10 +59,6 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability-9POP8BUT7P1XFRTVQFVXS0Z3E.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability-9POP8BUT7P1XFRTVQFVXS0Z3E.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-DJKO1LZCQR9MC3MBN7XX5ZYXX.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-DJKO1LZCQR9MC3MBN7XX5ZYXX.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/AvailabilityMacros-5AZB7KT6TLLPR00O9YC1RZOJO.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
@@ -66,25 +68,13 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/DarwinFoundation-DSX73JBDHDR324P3MMXLWPNOC.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_sys_select-EUB5LRFUHT4LMSN2X0S0Q8QMX.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_setjmp-8O2XGF2GFP7U702A9JZKKO7QU.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_sys_select-EUB5LRFUHT4LMSN2X0S0Q8QMX.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_setjmp-8O2XGF2GFP7U702A9JZKKO7QU.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/runetype-8MAFT4EJGGEVO8UYY6VF1F1Q9.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/runetype-8MAFT4EJGGEVO8UYY6VF1F1Q9.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_time-2XTVMAIGKO2N4ZSW0OHK6UBRN.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_time-2XTVMAIGKO2N4ZSW0OHK6UBRN.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_useconds_t-AG2NPEXNWN84CMDGD910EQOR1.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_useconds_t-AG2NPEXNWN84CMDGD910EQOR1.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_setjmp-8O2XGF2GFP7U702A9JZKKO7QU.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_setjmp-8O2XGF2GFP7U702A9JZKKO7QU.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_errno-TUMQGLR6PZI0U1EFUVW9ASUF.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
@@ -94,9 +84,21 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_math-8QGIEOLC0OS36FKLLBKJ1VCHL.scan
 
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_sys_select-EUB5LRFUHT4LMSN2X0S0Q8QMX.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_sys_select-EUB5LRFUHT4LMSN2X0S0Q8QMX.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_time-2XTVMAIGKO2N4ZSW0OHK6UBRN.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_time-2XTVMAIGKO2N4ZSW0OHK6UBRN.scan
+
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_locale-8QYP0KJ7XUJFXV7OP022URZ46.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_locale-8QYP0KJ7XUJFXV7OP022URZ46.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_useconds_t-AG2NPEXNWN84CMDGD910EQOR1.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_useconds_t-AG2NPEXNWN84CMDGD910EQOR1.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/uuid-2JGJ0GNGRNJ7KGM8QI1B20VOU.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
@@ -134,61 +136,73 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_ctype-8GRBRT7GLCG18BVGCW10S0JVW.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_time-E6995SS6K9ITTF423KOWWNN95.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_limits-EQR164JR275ZNFLHBVD7LCKSJ.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_time-E6995SS6K9ITTF423KOWWNN95.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_limits-EQR164JR275ZNFLHBVD7LCKSJ.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdint-79D4C3QDNXVCMQIHK83YQ8B1.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdint-79D4C3QDNXVCMQIHK83YQ8B1.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdio-E870BXBSFR1W6B2D7E9JBDLZ9.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_tgmath-1VWUHSQVDNHIHPED4520Q9BZH.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdio-E870BXBSFR1W6B2D7E9JBDLZ9.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_tgmath-1VWUHSQVDNHIHPED4520Q9BZH.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_signal-4M0FJGUNBW1Q044NJPOGAQEGZ.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_strings-64JHPYEWDL3V4Y2KJDKV7LH1A.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_signal-4M0FJGUNBW1Q044NJPOGAQEGZ.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_strings-64JHPYEWDL3V4Y2KJDKV7LH1A.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/__wctype-6LTF25V3RWPDGTP7MOTY4SB0P.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/__wctype-6LTF25V3RWPDGTP7MOTY4SB0P.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/gethostuuid-O5U3HXGZGI6QR1YNH1OK47LH.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_inttypes-AD1OJTR6B0M3GFIH3JXM7UILA.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/gethostuuid-O5U3HXGZGI6QR1YNH1OK47LH.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/nl_types-9ZSY4NNBUHTILM8IDNK0VTC7Q.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/nl_types-9ZSY4NNBUHTILM8IDNK0VTC7Q.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/pthread-55SV3NIWZZXI7ED9UP6WAYJNG.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/pthread-55SV3NIWZZXI7ED9UP6WAYJNG.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_wchar-4RE2JCB7QQQDSP2WN69S06X3B.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_wchar-4RE2JCB7QQQDSP2WN69S06X3B.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_select-5SXEBC8VOPFTMKVHR4AR6M1A6.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_select-5SXEBC8VOPFTMKVHR4AR6M1A6.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_inttypes-AD1OJTR6B0M3GFIH3JXM7UILA.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_resource-9TANOGGDFFKQ8Q3IQ9IYX89M1.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_resource-9TANOGGDFFKQ8Q3IQ9IYX89M1.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_inttypes-AD1OJTR6B0M3GFIH3JXM7UILA.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_time-E6995SS6K9ITTF423KOWWNN95.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_inttypes-AD1OJTR6B0M3GFIH3JXM7UILA.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_time-E6995SS6K9ITTF423KOWWNN95.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_limits-EQR164JR275ZNFLHBVD7LCKSJ.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdio-E870BXBSFR1W6B2D7E9JBDLZ9.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_limits-EQR164JR275ZNFLHBVD7LCKSJ.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdio-E870BXBSFR1W6B2D7E9JBDLZ9.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdatomic-8S3CFCRDK19NV6WHFCOOQDK23.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_string-3R77G8SNIM98D6HFRC2YZIC4X.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdatomic-8S3CFCRDK19NV6WHFCOOQDK23.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_string-3R77G8SNIM98D6HFRC2YZIC4X.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/gethostuuid-O5U3HXGZGI6QR1YNH1OK47LH.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/gethostuuid-O5U3HXGZGI6QR1YNH1OK47LH.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_signal-4M0FJGUNBW1Q044NJPOGAQEGZ.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_signal-4M0FJGUNBW1Q044NJPOGAQEGZ.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/nl_types-9ZSY4NNBUHTILM8IDNK0VTC7Q.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/nl_types-9ZSY4NNBUHTILM8IDNK0VTC7Q.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_wchar-4RE2JCB7QQQDSP2WN69S06X3B.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_wchar-4RE2JCB7QQQDSP2WN69S06X3B.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_tgmath-DFFO72CBOJZFEQU4UI16T4R01.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_tgmath-DFFO72CBOJZFEQU4UI16T4R01.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/pthread-55SV3NIWZZXI7ED9UP6WAYJNG.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/pthread-55SV3NIWZZXI7ED9UP6WAYJNG.scan
+
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_select-5SXEBC8VOPFTMKVHR4AR6M1A6.scan
+    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_select-5SXEBC8VOPFTMKVHR4AR6M1A6.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_inttypes-2RD54XXO99A6DO3ZILDFMW5CV.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
@@ -198,9 +212,9 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_wait-6NGHPHYTCZO9L5HBWZEH7FJ3V.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_tgmath-1VWUHSQVDNHIHPED4520Q9BZH.scan
+PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdatomic-8S3CFCRDK19NV6WHFCOOQDK23.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_tgmath-1VWUHSQVDNHIHPED4520Q9BZH.scan
+    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdatomic-8S3CFCRDK19NV6WHFCOOQDK23.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/unistd-2LUYY6GLGYOZI1EUYU8P9TRFF.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
@@ -210,10 +224,6 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_wctype-3011Y8MNT7PSC5PZ58N83F1KS.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_strings-64JHPYEWDL3V4Y2KJDKV7LH1A.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_strings-64JHPYEWDL3V4Y2KJDKV7LH1A.scan
-
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdlib-CV906P8U4OHL81NEBZ1XX4IET.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdlib-CV906P8U4OHL81NEBZ1XX4IET.scan
@@ -222,17 +232,9 @@ PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediat
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/xlocale-E11DLNOTN6O20KB2OHGTABQNJ.scan
 
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_string-3R77G8SNIM98D6HFRC2YZIC4X.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_string-3R77G8SNIM98D6HFRC2YZIC4X.scan
-
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_limits-BAIUPPF0TAAE0RW9ZY7BANSGL.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_limits-BAIUPPF0TAAE0RW9ZY7BANSGL.scan
-
-PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_tgmath-DFFO72CBOJZFEQU4UI16T4R01.scan
-    cd /Users/runner/work/carlink-ios/carlink-ios/Pods
-    builtin-precompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_tgmath-DFFO72CBOJZFEQU4UI16T4R01.scan
 
 PrecompileModule /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules/Darwin-1EM1VP2K7P8S5B7UFVVQ8ICJB.scan
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
@@ -293,9 +295,9 @@ Touch /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphon
     cd /Users/runner/work/carlink-ios/carlink-ios/Pods
     /usr/bin/touch -c /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphoneos/Pods_CarLink.framework
 
-PhaseScriptExecution [CP]\ Check\ Pods\ Manifest.lock /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/Script-28FABE8B3B0B100E2719834F.sh (in target 'CarLink' from project 'CarLink')
+PhaseScriptExecution [CP]\ Check\ Pods\ Manifest.lock /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/Script-A7CA548FD82E8F9EDC3DF345.sh (in target 'CarLink' from project 'CarLink')
     cd /Users/runner/work/carlink-ios/carlink-ios
-    /bin/sh -c /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/Script-28FABE8B3B0B100E2719834F.sh
+    /bin/sh -c /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/Script-A7CA548FD82E8F9EDC3DF345.sh
 
 MkDir /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_output/unthinned (in target 'CarLink' from project 'CarLink')
     cd /Users/runner/work/carlink-ios/carlink-ios
@@ -336,40 +338,38 @@ SwiftCompile normal arm64 Compiling\ APIClient.swift,\ AdbClient.swift,\ AdbInst
 CompileSwift normal arm64 (in target 'CarLink' from project 'CarLink')
     cd /Users/runner/work/carlink-ios/carlink-ios
     
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:464:27: warning: capture of 'self' with non-sendable type 'AdbClient?' in a '@Sendable' closure
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:469:27: warning: capture of 'self' with non-sendable type 'AdbClient?' in a '@Sendable' closure
                 guard let self else { return }
                           ^
 /Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:90:13: note: class 'AdbClient' does not conform to the 'Sendable' protocol
 final class AdbClient: ObservableObject {
             ^
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:535:29: error: conditional downcast to CoreFoundation type 'SecKey' will always succeed
-           let found = item as? SecKey {
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:540:29: warning: treating a forced downcast to 'SecKey' as optional will never produce 'nil'
+           let found = item as! SecKey {
                             ^
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:535:29: note: did you mean to explicitly compare the CFTypeIDs of 'item' and 'SecKey'?
-           let found = item as? SecKey {
-                            ^
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:581:13: warning: variable 'ml' was never mutated; consider changing to 'let' constant
-        var ml = UInt32(modulus.count).littleEndian
-        ~~~ ^
-        let
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:584:13: warning: variable 'el' was never mutated; consider changing to 'let' constant
-        var el = UInt32(exponent.count).littleEndian
-        ~~~ ^
-        let
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:20: error: missing argument label 'content:' in call
-            Section("APK") {
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:540:31: note: use 'as?' to perform a conditional downcast to 'SecKey'
+           let found = item as! SecKey {
+                              ^
+                              ?
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:540:24: note: add parentheses around the cast to silence this warning
+           let found = item as! SecKey {
+                       ^
+                       (              )
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbClient.swift:540:12: error: initializer for conditional binding must have Optional type, not 'SecKey'
+           let found = item as! SecKey {
+           ^           ~~~~~~~~~~~~~~~
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:20: error: incorrect argument label in call (have 'header:_:footer:', expected 'header:footer:content:')
+            Section(header: Text("APK")) {
                    ^
-                    content: 
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:21: error: cannot convert value of type 'String' to expected argument type '() -> Content'
-            Section("APK") {
-                    ^
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:13: error: generic parameter 'Content' could not be inferred
-            Section("APK") {
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:13: error: type '() -> Text' cannot conform to 'View'
+            Section(header: Text("APK")) {
             ^
-/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:13: note: explicitly specify the generic arguments to fix this issue
-            Section("APK") {
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:13: note: only concrete types such as structs, enums and classes can conform to protocols
+            Section(header: Text("APK")) {
             ^
-                   <TupleView<(Button<HStack<TupleView<(Label<Text, Image>, Spacer)>>>, HStack<TupleView<(Text, Spacer, some View)>>?, some View)>, Any, Text>
+/Users/runner/work/carlink-ios/carlink-ios/CarLink/AdbToolViews.swift:337:13: note: required by referencing initializer 'init(header:footer:content:)' on 'Section' where 'Footer' = '() -> Text'
+            Section(header: Text("APK")) {
+            ^
 /Users/runner/work/carlink-ios/carlink-ios/CarLink/DownloadManager.swift:295:44: warning: capture of 'item' with non-sendable type 'DownloadItem?' in a '@Sendable' closure
                 DispatchQueue.main.async { item?.resumeData = data }
                                            ^
@@ -393,8 +393,8 @@ Failed frontend command:
 LinkAssetCatalog /Users/runner/work/carlink-ios/carlink-ios/CarLink/Assets.xcassets (in target 'CarLink' from project 'CarLink')
     cd /Users/runner/work/carlink-ios/carlink-ios
     builtin-linkAssetCatalog --thinned /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphoneos/CarLink.app --plist-output /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Intermediates.noindex/CarLink.build/Release-iphoneos/CarLink.build/assetcatalog_generated_info.plist
-note: Emplaced /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphoneos/CarLink.app/Assets.car (in target 'CarLink' from project 'CarLink')
 note: Emplaced /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphoneos/CarLink.app/AppIcon60x60@2x.png (in target 'CarLink' from project 'CarLink')
+note: Emplaced /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphoneos/CarLink.app/Assets.car (in target 'CarLink' from project 'CarLink')
 note: Emplaced /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphoneos/CarLink.app/AppIcon76x76@2x~ipad.png (in target 'CarLink' from project 'CarLink')
 
 ProcessInfoPlistFile /Users/runner/work/carlink-ios/carlink-ios/dd/Build/Products/Release-iphoneos/CarLink.app/Info.plist /Users/runner/work/carlink-ios/carlink-ios/CarLink/Info.plist (in target 'CarLink' from project 'CarLink')
