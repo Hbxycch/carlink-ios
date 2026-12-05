@@ -714,13 +714,13 @@ final class AdbClient: ObservableObject {
         var seen = Set<String>()
         for line in userRaw.split(separator: "\n") {
             let pkg = Self.packageName(line)
-            if pkg.isEmpty || pkg == "com.zood.carlink" || seen.contains(pkg) { continue }
+            if pkg.isEmpty || seen.contains(pkg) { continue }
             seen.insert(pkg)
             result.append(AdbAppInfo(package: pkg, name: Self.displayName(pkg), isSystem: false))
         }
         for line in systemRaw.split(separator: "\n") {
             let pkg = Self.packageName(line)
-            if pkg.isEmpty || pkg == "com.zood.carlink" || seen.contains(pkg) { continue }
+            if pkg.isEmpty || seen.contains(pkg) { continue }
             seen.insert(pkg)
             result.append(AdbAppInfo(package: pkg, name: Self.displayName(pkg), isSystem: true))
         }
