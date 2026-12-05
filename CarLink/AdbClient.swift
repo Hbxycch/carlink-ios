@@ -287,7 +287,9 @@ final class AdbClient: ObservableObject {
             record(false, error.localizedDescription)
             // 授权弹窗没人点，最终表现也是超时；给一句能照着做的提示
             if didNotifyAuthPrompt, case AdbError.timeout = error {
-                let e = AdbError.auth("车机上没有点「允许调试」")
+                let e = AdbError.auth(AdbKeyStore.isImported
+                    ? "车机没有放行这把电脑密钥（该 ROM 可能没有授权弹窗，确认电脑 adb 连过这台车机）"
+                    : "车机上没有点「允许调试」")
                 finish(e)
                 throw e
             }
@@ -1042,7 +1044,9 @@ final class AdbClient: ObservableObject {
             if didSendPublicKey {
                 postKeyTokens += 1
                 if postKeyTokens > 3 {
-                    throw AdbError.auth("车机没有接受本机密钥（屏幕上的「允许调试」是否点了允许）")
+                    throw AdbError.auth(AdbKeyStore.isImported
+                        ? "车机不接受这把密钥（电脑的 adbkey 可能没授权过这台设备）"
+                        : "车机没有接受本机密钥（屏幕上的「允许调试」是否点了允许）")
                 }
                 return
             }
@@ -1075,37 +1079,35 @@ final class AdbClient: ObservableObject {
         authKeySubmitted = true
         if !didNotifyAuthPrompt {
             didNotifyAuthPrompt = true
-            publish { self.lastError = "请在车机屏幕点「允许调试」" }
+            let msg = AdbKeyStore.isImported
+                ? "已用电脑密钥签名，车机仍未放行（确认这台车机授权过电脑的 adbkey）"
+                : "请在车机屏幕点「允许调试」"
+            publish { self.lastError = msg }
         }
         try await sendFrame(Self.cmdAUTH, arg0: 3, payload: Data(key.utf8))
     }
 
+    /// 取私钥：优先用 AdbKeyStore 里的密钥（可能是从电脑导入的 adbkey），
+    /// 没有就生成一把并存进 Keychain（tag 与导入用同一个）。
     private func ensureKey() -> SecKey? {
         if let k = privateKey { return k }
-        let tag = "org.zood.carlink.adb.rsa".data(using: .utf8)!
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: tag,
-            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-            kSecReturnRef as String: true
-        ]
-        var item: CFTypeRef?
-        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-           let found = item as! SecKey? {
-            privateKey = found
-            return found
+        if let k = AdbKeyStore.existingKey() {
+            privateKey = k
+            return k
         }
-        let attrs: [String: Any] = [
-            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-            kSecAttrKeySizeInBits as String: 2048,
-            kSecPrivateKeyAttrs as String: [
-                kSecAttrIsPermanent as String: true,
-                kSecAttrApplicationTag as String: tag
-            ]
-        ]
-        guard let key = SecKeyCreateRandomKey(attrs as CFDictionary, nil) else { return nil }
+        guard let key = AdbKeyStore.generateIfNeeded() else { return nil }
         privateKey = key
         return key
+    }
+
+    /// 导入/更换密钥后调用：下一次握手用新密钥，授权状态重置
+    func reloadKey() {
+        privateKey = nil
+        didSendPublicKey = false
+        authKeySubmitted = false
+        authSignCount = 0
+        postKeyTokens = 0
+        didNotifyAuthPrompt = false
     }
 
     private func signToken(_ token: Data) -> Data? {
@@ -1115,50 +1117,11 @@ final class AdbClient: ObservableObject {
                                      Data(digest) as CFData, nil) as Data?
     }
 
-    /// adb 公钥格式：4 字节小端模长 + 小端模数 + 4 字节小端指数长 + 小端指数，再 base64
+    /// adb 公钥：AndroidPublicKey 格式（adb 1.0.41+ / Android 9+），
+    /// 已与真 adb 生成的 adbkey.pub 逐字节比对一致。
     private func publicKeyText() -> String? {
-        guard let key = ensureKey(),
-              let pub = SecKeyCopyPublicKey(key),
-              let der = SecKeyCopyExternalRepresentation(pub, nil) as Data? else { return nil }
-        var i = 0
-        guard der.count > 4, der[i] == 0x30 else { return nil }
-        i += 1
-        guard Self.derLength(der, &i) != nil else { return nil }
-        guard i < der.count, der[i] == 0x02 else { return nil }
-        i += 1
-        guard let modLen = Self.derLength(der, &i), modLen > 0, i + modLen <= der.count else { return nil }
-        var modulus = der.subdata(in: i..<(i + modLen))
-        i += modLen
-        while modulus.first == 0 { modulus = modulus.dropFirst() }
-        guard i < der.count, der[i] == 0x02 else { return nil }
-        i += 1
-        guard let expLen = Self.derLength(der, &i), expLen > 0, i + expLen <= der.count else { return nil }
-        var exponent = der.subdata(in: i..<(i + expLen))
-        while exponent.first == 0 { exponent = exponent.dropFirst() }
-
-        var blob = Data()
-        let ml = UInt32(modulus.count).littleEndian
-        blob.append(contentsOf: Self.bytes(ml))
-        blob.append(Data(modulus.reversed()))
-        let el = UInt32(exponent.count).littleEndian
-        blob.append(contentsOf: Self.bytes(el))
-        blob.append(Data(exponent.reversed()))
-        return blob.base64EncodedString() + " carlink@ios"
-    }
-
-    private static func derLength(_ d: Data, _ i: inout Int) -> Int? {
-        guard i < d.count else { return nil }
-        let b = d[i]
-        i += 1
-        if b < 0x80 { return Int(b) }
-        let n = Int(b & 0x7F)
-        guard n > 0, n <= 4, i + n <= d.count else { return nil }
-        var v = 0
-        for _ in 0..<n {
-            v = (v << 8) | Int(d[i])
-            i += 1
-        }
-        return v
+        guard let key = ensureKey() else { return nil }
+        return AdbKeyStore.publicKeyText(key)
     }
 
     // MARK: - 状态与历史

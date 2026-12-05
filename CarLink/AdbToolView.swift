@@ -195,6 +195,18 @@ struct AdbToolView: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(.red)
             }
+            NavigationLink { AdbAuthKeyView() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "key.fill")
+                    Text("车机不弹「允许调试」？导入电脑 ADB 密钥")
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(CL.blue)
+            }
+            .buttonStyle(.plain)
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
@@ -247,6 +259,7 @@ struct AdbToolView: View {
             Text("1. 打开 设置 › 开发者选项 › 无线调试")
             Text("2. 首次连接时，车机屏幕点「允许调试」")
             Text("3. 端口不通可试 9876（部分盒子用 adbd 回环口）")
+            Text("4. 屏幕不弹「允许调试」＝ROM 裁掉了授权弹窗，用上面的「授权密钥」导入电脑 adbkey 免弹窗连接")
         }
         .font(.system(size: 10.5))
         .foregroundStyle(.secondary)
@@ -463,6 +476,7 @@ struct AdbToolView: View {
         case "density": AdbDensityView()
         case "settings": AdbSettingsView()
         case "a11y": AdbAccessibilityView()
+        case "authkey": AdbAuthKeyView()
         case "shortcuts": AdbShortcutsView()
         default: AdbHelpSheet()
         }
@@ -622,6 +636,7 @@ struct AdbToolView: View {
         Quick(id: "density", title: "屏幕密度", sub: "DPI", icon: "textformat.size"),
         Quick(id: "settings", title: "打开设置", sub: "车机 / 系统", icon: "gearshape"),
         Quick(id: "a11y", title: "车机无障碍", sub: "飞鼠就绪", icon: "accessibility"),
+        Quick(id: "authkey", title: "授权密钥", sub: "免弹窗", icon: "key.fill"),
         Quick(id: "shortcuts", title: "快捷指令", sub: "本地管理", icon: "bolt.horizontal")
     ]
 }
