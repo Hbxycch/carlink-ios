@@ -1,0 +1,9 @@
+{
+  "version": "1.0.48",
+  "build": "49",
+  "ipaUrl": "https://raw.githubusercontent.com/Hbxycch/carlink-ios/dist/CarLink-v1.0.48-unsigned.ipa",
+  "size": 19802019,
+  "md5": "1c590445b5554311b0a02ee355d61438",
+  "changelog": "飞鼠：按设计稿重做滚动条与触摸板（上下/左右滑动条等粗 46pt、触摸板描边+居中提示）1.0.48",
+  "date": "2026-12-05"
+}
