@@ -48,6 +48,10 @@ struct AirMouseView: View {
     @State private var scrollAcc: CGFloat = 0
     @State private var lastScrollY: CGFloat = 0
 
+    // 横向拖动条（左右滑动 = 拖动电视画面）
+    @State private var hDragActive = false
+    @State private var hDragLast: CGFloat = 0
+
     // 陀螺仪
     @State private var gyroOn = false
     @State private var lastYaw: Double?
@@ -65,6 +69,7 @@ struct AirMouseView: View {
                 scrollBar
             }
             .frame(maxHeight: .infinity)
+            horizontalBar
             keyRow
         }
         .padding(.horizontal, 14)
@@ -288,6 +293,61 @@ struct AirMouseView: View {
                     scrollAcc = 0
                 }
         )
+    }
+
+    // MARK: 横向拖动条
+    //
+    // 车机端 scroll 只吃纵向量，横向平移画面要走 continueStroke 连续手势：
+    // 按下 dragStart → 横向 dragMove(dx) → 松手 dragEnd。
+    // 所以这条是「按住往左/右拖」，不是滚动条。
+
+    private var horizontalBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.left.and.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(hDragActive ? CL.blue : Color.secondary)
+            Text("左右滑动 · 拖动屏幕")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(hDragActive ? CL.blue : Color.secondary)
+            Spacer(minLength: 0)
+            Text(hDragActive ? "拖动中" : "按住拖动")
+                .font(.system(size: 9.5))
+                .foregroundStyle(Color.secondary.opacity(0.7))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(hDragActive ? CL.blueBg : CL.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(hDragActive ? CL.blue.opacity(0.35) : CL.line, lineWidth: 0.8)
+        )
+        .contentShape(Rectangle())
+        .gesture(horizontalDragGesture)
+    }
+
+    private var horizontalDragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if !hDragActive {
+                    hDragActive = true
+                    hDragLast = 0
+                    mouse.send(.dragStart)
+                }
+                let delta = v.translation.width - hDragLast
+                hDragLast = v.translation.width
+                let dx = Int((delta * gain).rounded())
+                if dx != 0 { mouse.send(.dragMove, dx: dx, dy: 0) }
+            }
+            .onEnded { _ in
+                if hDragActive {
+                    hDragActive = false
+                    mouse.send(.dragEnd)
+                }
+                hDragLast = 0
+            }
     }
 
     // MARK: 触摸板手势
