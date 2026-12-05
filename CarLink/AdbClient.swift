@@ -191,6 +191,12 @@ final class AdbClient: ObservableObject {
     private var nextLocalId: UInt32 = 1
     private var maxPayload = 64 * 1024
     private var didSendPublicKey = false
+    /// 本轮连接里发过几次签名；第 2 次仍被拒就改递公钥（与 adb 行为一致）
+    private var authSignCount = 0
+    /// 递完公钥后设备还在发 token 的次数，超过 3 次视为被拒
+    private var postKeyTokens = 0
+    /// 公钥是否已提交给设备（跨重连保留，用于 UI 提示与自动重试）
+    private var authKeySubmitted = false
     private var privateKey: SecKey?
     private var terminalError: Error?
     private var didNotifyAuthPrompt = false
@@ -229,6 +235,7 @@ final class AdbClient: ObservableObject {
         publish { self.lastError = nil }
         didSendPublicKey = false
         didNotifyAuthPrompt = false
+        authKeySubmitted = false
         // disconnect() 会把 terminalError 置成 closed，不清掉的话握手第一帧就抛「连接已断开」
         lock.lock()
         terminalError = nil
@@ -246,7 +253,22 @@ final class AdbClient: ObservableObject {
 
         do {
             try await gate.run { () async throws -> Void in
-                try await self.handshake(host: trimmed, port: p)
+                var attempt = 0
+                while true {
+                    attempt += 1
+                    do {
+                        try await self.handshake(host: trimmed, port: p)
+                        break
+                    } catch {
+                        if case AdbError.auth = error { throw error }
+                        // 公钥已提交：设备在等用户点「允许调试」，期间常会先关掉连接。
+                        // 自动重连等它，最多 12 轮（约 25 秒；单轮握手本身可等 90 秒）
+                        guard self.authKeySubmitted, attempt < 12, !Task.isCancelled else { throw error }
+                        self.publish { self.lastError = "已请求授权，请在车机屏幕点「允许调试」" }
+                        self.closeTransport()
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    }
+                }
                 // 自检：握手成功不等于 shell 通道可用，先跑一条最小命令
                 let probe = try await self.shellLocked("echo carlink-adb-ok", timeout: 12)
                 guard probe.contains("carlink-adb-ok") else {
@@ -312,6 +334,21 @@ final class AdbClient: ObservableObject {
         }
     }
 
+    /// 授权重试用：只拆传输层，不动 state / lastError，方便立刻重连
+    private func closeTransport() {
+        readTask?.cancel()
+        readTask = nil
+        socket?.close()
+        socket = nil
+        lock.lock()
+        frames.removeAll()
+        let waiter = frameWaiter
+        frameWaiter = nil
+        terminalError = nil
+        lock.unlock()
+        waiter?.continuation.resume(throwing: AdbError.closed)
+    }
+
     private func handshake(host: String, port: Int) async throws {
         let s = AdbSocket()
         do {
@@ -320,14 +357,33 @@ final class AdbClient: ObservableObject {
             throw error
         }
         socket = s
+        // 每条新连接都要重新走一次签名 → 公钥，不能沿用上一条
+        authSignCount = 0
+        postKeyTokens = 0
+        didSendPublicKey = false
+        lock.lock()
+        terminalError = nil
+        frames.removeAll()
+        frameWaiter = nil
+        lock.unlock()
         startReadLoop()
 
         let banner = Data("host::\0".utf8)
         try await sendFrame(Self.cmdCNXN, arg0: 0x01000000, arg1: 262_144, payload: banner)
-        // adbd 会在 1 秒内回 CNXN；这不是授权等待，不需要 90 秒
-        let resp = try await awaitFrame(timeout: 20)
-        guard resp.command == Self.cmdCNXN else { throw AdbError.proto("握手响应异常") }
-        maxPayload = min(max(1024, Int(resp.arg1)), 262_144)
+        // adbd 通常 1 秒内回 CNXN；需要授权时会一直等到用户点「允许调试」，给 90 秒
+        var waited: TimeInterval = 0
+        while true {
+            do {
+                let resp = try await awaitFrame(timeout: 5)
+                guard resp.command == Self.cmdCNXN else { throw AdbError.proto("握手响应异常") }
+                maxPayload = min(max(1024, Int(resp.arg1)), 262_144)
+                return
+            } catch AdbError.timeout {
+                waited += 5
+                if didSendPublicKey && waited < 90 { continue }
+                throw AdbError.timeout
+            }
+        }
     }
 
     // MARK: - 对外命令（全部走串行闸门）
@@ -982,25 +1038,46 @@ final class AdbClient: ObservableObject {
 
     private func handleAuth(_ frame: AdbFrame) async throws {
         switch frame.arg0 {
-        case 1: // AUTH_TOKEN：用本机私钥签名
-            guard let sig = signToken(frame.data) else {
-                throw AdbError.auth("无法生成签名密钥")
-            }
-            try await sendFrame(Self.cmdAUTH, arg0: 2, payload: sig)
-        case 3: // AUTH_FAILED：把公钥交给车机，让用户点「允许调试」
-            if !didSendPublicKey, let key = publicKeyText() {
-                didSendPublicKey = true
-                if !didNotifyAuthPrompt {
-                    didNotifyAuthPrompt = true
-                    publish { self.lastError = "请在车机屏幕点「允许调试」" }
+        case 1: // AUTH_TOKEN：先签名；签名不被认可（设备不认识本机密钥）就递公钥
+            if didSendPublicKey {
+                postKeyTokens += 1
+                if postKeyTokens > 3 {
+                    throw AdbError.auth("车机没有接受本机密钥（屏幕上的「允许调试」是否点了允许）")
                 }
-                try await sendFrame(Self.cmdAUTH, arg0: 4, payload: Data(key.utf8))
-            } else {
-                throw AdbError.auth("车机拒绝了本设备的密钥")
+                return
             }
+            if authSignCount == 0 {
+                authSignCount += 1
+                guard let sig = signToken(frame.data) else {
+                    throw AdbError.auth("无法生成签名密钥")
+                }
+                try await sendFrame(Self.cmdAUTH, arg0: 2, payload: sig)
+            } else {
+                try await sendPublicKey()
+            }
+        case 2: // 设备发来的签名帧，主机侧不该收到，忽略
+            break
+        case 3: // 设备要求公钥（也可能就是主机刚递过的公钥被回显）
+            if didSendPublicKey { throw AdbError.auth("车机拒绝了本设备的密钥") }
+            try await sendPublicKey()
         default:
             break
         }
+    }
+
+    /// 把公钥交给设备：协议里固定 arg0 = 3（AUTH_RSAPUBLICKEY），不是 4。
+    /// 设备收到后会在屏幕上弹「允许USB调试吗」，用户点允许才会回 CNXN。
+    private func sendPublicKey() async throws {
+        guard let key = publicKeyText() else {
+            throw AdbError.auth("无法导出本机公钥")
+        }
+        didSendPublicKey = true
+        authKeySubmitted = true
+        if !didNotifyAuthPrompt {
+            didNotifyAuthPrompt = true
+            publish { self.lastError = "请在车机屏幕点「允许调试」" }
+        }
+        try await sendFrame(Self.cmdAUTH, arg0: 3, payload: Data(key.utf8))
     }
 
     private func ensureKey() -> SecKey? {
