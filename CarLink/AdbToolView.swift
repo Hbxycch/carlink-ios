@@ -277,6 +277,12 @@ struct AdbToolView: View {
             Text("\(adb.host):\(adb.port) · 延迟低 · ADB 已授权")
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Image(systemName: AdbKeyStore.isImported ? "key.fill" : "iphone")
+                Text(AdbKeyStore.isImported ? "授权：电脑 adbkey（免弹窗）" : "授权：本机密钥")
+            }
+            .font(.system(size: 9.5))
+            .foregroundStyle(AdbKeyStore.isImported ? CL.blue : Color.secondary.opacity(0.6))
             if let info = adb.deviceInfo {
                 HStack(spacing: 12) {
                     chip("Android", info.android)
