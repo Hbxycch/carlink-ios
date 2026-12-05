@@ -2,7 +2,7 @@ import SwiftUI
 import CoreMotion
 import UIKit
 
-// MARK: - 飞鼠（触摸板 + 中心 OK + 滚动条 + 陀螺仪）
+// MARK: - 飞鼠（触摸板 + 按键面板 + 滚动条）
 //
 // 相对位移是这套东西的关键：手机端只发「这一帧移动了多少」，光标位置永远由电视端维护。
 // 好处是手机不需要知道电视的真实分辨率，丢一两个 UDP 包也只是少走一点，
@@ -15,6 +15,9 @@ import UIKit
 //   按住 0.45s 再拖 → 拖动（continueStroke 连续手势，Android 8+ 才跟手）
 //   长按不动      → 长按（弹菜单）
 //   右侧竖条      → 滚轮
+//
+// 触摸板铺满整块可用区域；方向键 / OK 收进「按键」面板，
+// 点底部「按键」才浮在触摸板上，不占平时滑动的手势空间。
 //
 // 中心 OK 发的是 DPAD_CENTER 而不是「在光标处点一下」——电视 UI 的确定键与鼠标点击
 // 在部分 ROM 上不等价，遥控式导航必须用真正的确定键。
@@ -38,6 +41,9 @@ struct AirMouseView: View {
     @State private var dragging = false
     @State private var pendingTap: Task<Void, Never>?
 
+    /// 按键面板是否浮在触摸板上
+    @State private var showPadKeys = false
+
     // 滚动条
     @State private var scrollAcc: CGFloat = 0
     @State private var lastScrollY: CGFloat = 0
@@ -58,6 +64,7 @@ struct AirMouseView: View {
                 pad
                 scrollBar
             }
+            .frame(maxHeight: .infinity)
             keyRow
         }
         .padding(.horizontal, 14)
@@ -122,67 +129,106 @@ struct AirMouseView: View {
         }
     }
 
-    // MARK: 触摸板
+    // MARK: 触摸板（铺满整块可用区域）
 
     private var pad: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(CL.card)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(CL.line, lineWidth: 0.8)
-                )
-                .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
+        GeometryReader { geo in
+            ZStack {
+                // 手势只挂在背景层：按键面板浮在上面时，按钮优先响应，滑动依然透传
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(CL.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(CL.line, lineWidth: 0.8)
+                    )
+                    .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
+                    .contentShape(Rectangle())
+                    .gesture(padGesture)
 
-            // 边缘方向键（电视 UI 用方向键导航，光有光标不够）
-            VStack {
-                dirKey("chevron.up", "up")
-                Spacer()
-                dirKey("chevron.down", "down")
-            }
-            .padding(.vertical, 8)
-            HStack {
-                dirKey("chevron.left", "left")
-                Spacer()
-                dirKey("chevron.right", "right")
-            }
-            .padding(.horizontal, 8)
-
-            // 中心 OK
-            Button {
-                key("ok")
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(CL.blue.opacity(0.10))
-                        .frame(width: 74, height: 74)
-                    Circle()
-                        .stroke(CL.blue.opacity(0.35), lineWidth: 1)
-                        .frame(width: 74, height: 74)
-                    Text("OK")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundStyle(CL.blue)
+                if showPadKeys {
+                    padKeys(size: geo.size)
+                } else if gyroOn {
+                    // 面板收起时仍开着陀螺仪，给个提示
+                    VStack {
+                        Spacer(minLength: 0)
+                        Text("陀螺仪 · 转动手机移动光标")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(CL.blue)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Capsule().fill(CL.blueBg))
+                            .padding(.bottom, 12)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
                 }
             }
-            .buttonStyle(.plain)
-            .allowsHitTesting(true)
-
-            if gyroOn {
-                VStack {
-                    Spacer()
-                    Text("陀螺仪 · 转动手机移动光标")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(CL.blue)
-                        .padding(.horizontal, 9).padding(.vertical, 4)
-                        .background(Capsule().fill(CL.blueBg))
-                        .padding(.bottom, 10)
-                }
-            }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .frame(maxWidth: .infinity)
-        .aspectRatio(1, contentMode: .fit)
-        .contentShape(Rectangle())
-        .gesture(padGesture)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// 浮在触摸板上的按键面板：方向键圆盘 + 中心 OK + 陀螺仪开关
+    private func padKeys(size: CGSize) -> some View {
+        let disc = max(148, min(size.width, size.height) * 0.86)
+        return VStack(spacing: 8) {
+            Spacer(minLength: 0)
+            ZStack {
+                // 圆盘本体不参与命中测试：空白处照样能滑动移光标，只有按钮拦触摸
+                Circle()
+                    .fill(CL.card.opacity(0.97))
+                    .frame(width: disc, height: disc)
+                    .overlay(Circle().stroke(CL.line, lineWidth: 0.8))
+                    .shadow(color: Color.black.opacity(0.10), radius: 12, y: 4)
+                    .allowsHitTesting(false)
+
+                dirKey("chevron.up", "up").offset(y: -disc * 0.31)
+                dirKey("chevron.down", "down").offset(y: disc * 0.31)
+                dirKey("chevron.left", "left").offset(x: -disc * 0.31)
+                dirKey("chevron.right", "right").offset(x: disc * 0.31)
+
+                Button {
+                    key("ok")
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: disc * 0.30, height: disc * 0.30)
+                            .shadow(color: Color.black.opacity(0.08), radius: 3, y: 1)
+                        Text("OK")
+                            .font(.system(size: max(14, disc * 0.055), weight: .semibold, design: .rounded))
+                            .foregroundStyle(CL.blue)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(width: disc, height: disc)
+
+            Spacer(minLength: 0)
+            gyroToggle
+            Text("圆盘空白处滑动可移动光标")
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// 面板里的陀螺仪开关（转手机移动光标）
+    private var gyroToggle: some View {
+        Button {
+            toggleGyro()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "gyroscope")
+                    .font(.system(size: 11, weight: .medium))
+                Text(gyroOn ? "陀螺仪 已开" : "陀螺仪 关")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(gyroOn ? CL.blue : Color.secondary)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Capsule().fill(gyroOn ? CL.blueBg : CL.card))
+            .overlay(Capsule().stroke(gyroOn ? CL.blue.opacity(0.35) : CL.line, lineWidth: 0.8))
+        }
+        .buttonStyle(.plain)
     }
 
     private func dirKey(_ icon: String, _ keyName: String) -> some View {
@@ -190,10 +236,11 @@ struct AirMouseView: View {
             key(keyName)
         } label: {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.secondary)
-                .frame(width: 30, height: 26)
-                .contentShape(Rectangle())
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(CL.blue)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(CL.blue.opacity(0.12)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
     }
@@ -313,7 +360,7 @@ struct AirMouseView: View {
         HStack(spacing: 8) {
             keyButton("power", "电源", danger: true)
             keyButton("keyboard", "键盘")
-            keyButton("gyro", "陀螺仪", active: gyroOn)
+            keyButton("keys", "按键", active: showPadKeys)
             keyButton("back", "返回")
         }
     }
@@ -323,7 +370,7 @@ struct AirMouseView: View {
             switch id {
             case "power": showPowerConfirm = true
             case "keyboard": showKeyboard = true
-            case "gyro": toggleGyro()
+            case "keys": showPadKeys.toggle()
             case "back": key("back")
             default: break
             }
@@ -352,7 +399,7 @@ struct AirMouseView: View {
         switch id {
         case "power": return "power"
         case "keyboard": return "keyboard"
-        case "gyro": return "gyroscope"
+        case "keys": return "dpad"
         default: return "arrow.uturn.backward"
         }
     }

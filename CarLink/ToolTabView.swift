@@ -129,7 +129,7 @@ struct ToolTabView: View {
             NavigationLink {
                 AirMouseView()
             } label: {
-                trioCard("飞鼠", "触摸板 / 陀螺仪", icon: "cursorarrow.rays", main: true)
+                trioCard("飞鼠", "触摸板 / 按键", icon: "cursorarrow.rays", main: true)
             }
             .buttonStyle(.plain)
 
