@@ -80,6 +80,23 @@ struct AdbDensity: Equatable {
     var isOverridden: Bool { override != nil }
 }
 
+/// 车机无障碍服务状态（CarLink 电视遥控 = 飞鼠的落地执行者）
+struct AdbAccessibility: Equatable {
+    /// accessibility_enabled 总开关
+    var enabled: Bool = false
+    /// enabled_accessibility_services 里的全部组件
+    var services: [String] = []
+    /// com.zood.carlink 是否还在车上
+    var installed: Bool = false
+    /// dumpsys accessibility 里看到该服务且未被标 disabled
+    var bound: Bool = false
+    var raw: String = ""
+
+    var carLinkOn: Bool { services.contains(AdbClient.carLinkA11yService) }
+    /// 飞鼠可用的判定：总开关开 + 本服务在启用列表里
+    var ready: Bool { enabled && carLinkOn }
+}
+
 /// 最近连接过的设备（带上次成功时间）
 struct AdbRecentDevice: Identifiable, Codable, Hashable {
     var host: String
@@ -405,6 +422,86 @@ final class AdbClient: ObservableObject {
         if s.contains("starting:") { return false }
         if s.contains("brought to the front") { return false }
         return true
+    }
+
+    // MARK: - 无障碍（飞鼠前置条件）
+
+    /// 车机端 CarLink 的无障碍服务组件，飞鼠（UDP 8081 相对位移）靠它落地
+    static let carLinkA11yService = "com.zood.carlink/com.zood.carlink.InputService"
+
+    func loadAccessibility() async throws -> AdbAccessibility {
+        try await gate.run { try await self.loadAccessibilityLocked() }
+    }
+
+    private func loadAccessibilityLocked() async throws -> AdbAccessibility {
+        let cmd = "settings get secure enabled_accessibility_services; echo @@SEP@@; "
+            + "settings get secure accessibility_enabled; echo @@SEP@@; "
+            + "pm path com.zood.carlink; echo @@SEP@@; "
+            + "dumpsys accessibility | grep InputService | head -3"
+        let raw = try await shellLocked(cmd, timeout: 30)
+        return Self.parseAccessibility(raw)
+    }
+
+    static func parseAccessibility(_ raw: String) -> AdbAccessibility {
+        var a = AdbAccessibility()
+        a.raw = raw
+        let parts = raw.components(separatedBy: "@@SEP@@")
+        let svc = parts.indices.contains(0) ? parts[0] : ""
+        a.services = svc
+            .split(separator: ":")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.lowercased() != "null" }
+        let flag = parts.indices.contains(1)
+            ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        a.enabled = flag.hasPrefix("1")
+        let path = parts.indices.contains(2) ? parts[2] : ""
+        a.installed = path.contains("package:")
+        let dump = (parts.indices.contains(3) ? parts[3] : "").lowercased()
+        a.bound = dump.contains("inputservice") && !dump.contains("disabled")
+        return a
+    }
+
+    /// 开 / 关车机无障碍。开着别的服务时只追加 / 只摘除 CarLink 这一条，不动别人的。
+    func setAccessibility(_ on: Bool) async throws -> AdbAccessibility {
+        try await gate.run { try await self.setAccessibilityLocked(on) }
+    }
+
+    private func setAccessibilityLocked(_ on: Bool) async throws -> AdbAccessibility {
+        let current = try await loadAccessibilityLocked()
+        guard current.installed else {
+            throw AdbError.proto("车机上没装 CarLink（com.zood.carlink），无法开启无障碍服务")
+        }
+        var list = current.services
+        if on {
+            if !list.contains(Self.carLinkA11yService) { list.append(Self.carLinkA11yService) }
+        } else {
+            list.removeAll { $0 == Self.carLinkA11yService }
+        }
+
+        var cmds: [String] = []
+        if list.isEmpty {
+            cmds.append("settings delete secure enabled_accessibility_services")
+            cmds.append("settings put secure accessibility_enabled 0")
+        } else {
+            cmds.append("settings put secure enabled_accessibility_services \(list.joined(separator: ":"))")
+            cmds.append("settings put secure accessibility_enabled 1")
+        }
+        let out = try await shellLocked(cmds.joined(separator: "; ") + "; echo @@OK@@", timeout: 30)
+        let low = out.lowercased()
+        if low.contains("permission denied") || low.contains("exception") || low.contains("error:") {
+            throw AdbError.proto(Self.firstProblemLine(out))
+        }
+
+        // 系统写 secure 设置后偶尔要一拍才生效，等 0.6s 再回读一次
+        var fresh = try await loadAccessibilityLocked()
+        if on && !fresh.ready {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            fresh = try await loadAccessibilityLocked()
+        }
+        if on && !fresh.ready {
+            throw AdbError.proto("命令已下发，但车机没确认开启（可能被系统策略拦下）")
+        }
+        return fresh
     }
 
     func uninstallApp(_ pkg: String) async throws -> String {

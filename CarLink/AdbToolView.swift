@@ -54,6 +54,8 @@ struct AdbToolView: View {
     @State private var launching = false
     @State private var toast: String?
     @State private var showMore = false
+    @State private var a11y: AdbAccessibility?
+    @State private var a11yBusy = false
 
     private var stateText: String {
         switch adb.state {
@@ -74,6 +76,7 @@ struct AdbToolView: View {
                 if isOn {
                     deviceCard
                     launchCard
+                    a11yCard
                     quickSection
                     logSection
                 } else {
@@ -119,6 +122,9 @@ struct AdbToolView: View {
                     if parts.count > 1 { portText = String(parts[1]) }
                 }
             }
+        }
+        .task(id: isOn) {
+            if isOn { await loadA11y() } else { a11y = nil }
         }
     }
 
@@ -319,6 +325,89 @@ struct AdbToolView: View {
         .disabled(launching)
     }
 
+    /// 飞鼠就绪：一键把车机端无障碍服务打开，不需要进车机设置里翻
+    @ViewBuilder
+    private var a11yCard: some View {
+        if a11y?.ready == true {
+            NavigationLink { AdbAccessibilityView() } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(CL.green.opacity(0.14))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "accessibility")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(CL.okText)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("飞鼠就绪")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("车机无障碍已开启 · 工具 › 飞鼠 可直接用")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.green.opacity(0.35), lineWidth: 0.8))
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(CL.orange.opacity(0.12))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "accessibility")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(CL.orange)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("飞鼠就绪（车机无障碍）")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(a11ySubtitle)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                    if a11yBusy { ProgressView().scaleEffect(0.8) }
+                }
+                Button {
+                    Task { await enableA11y() }
+                } label: {
+                    HStack {
+                        Text(a11y == nil ? "读取状态…" : "一键开启车机无障碍")
+                        Spacer()
+                        Image(systemName: "bolt.fill")
+                    }
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11).padding(.vertical, 9)
+                }
+                .buttonStyle(.plain)
+                .background(RoundedRectangle(cornerRadius: 10).fill(
+                    (a11y == nil || a11y?.installed == false) ? Color.secondary.opacity(0.35) : CL.blue))
+                .disabled(a11yBusy || a11y == nil || a11y?.installed == false)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(CL.card))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(CL.line, lineWidth: 0.8))
+        }
+    }
+
+    private var a11ySubtitle: String {
+        guard let a = a11y else { return "正在读车机无障碍设置…" }
+        if !a.installed { return "车上没有 CarLink，先装回包再开" }
+        if a.enabled { return "总开关已开，还缺 CarLink 遥控服务" }
+        return "开了才能用飞鼠；只动 CarLink 这一条，不影响别的服务"
+    }
+
     private var quickSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -373,6 +462,7 @@ struct AdbToolView: View {
         case "screen": AdbScreenView()
         case "density": AdbDensityView()
         case "settings": AdbSettingsView()
+        case "a11y": AdbAccessibilityView()
         case "shortcuts": AdbShortcutsView()
         default: AdbHelpSheet()
         }
@@ -466,6 +556,36 @@ struct AdbToolView: View {
         }
     }
 
+    private func loadA11y() async {
+        guard adb.isConnected else { a11y = nil; return }
+        do {
+            a11y = try await adb.loadAccessibility()
+        } catch {
+            a11yLoadFailed(error)
+        }
+    }
+
+    private func enableA11y() async {
+        guard adb.isConnected, !a11yBusy else { return }
+        a11yBusy = true
+        defer { a11yBusy = false }
+        do {
+            let fresh = try await adb.setAccessibility(true)
+            a11y = fresh
+            opLog.add("开启车机无障碍", detail: fresh.ready ? "CarLink 遥控服务已启用，飞鼠可用" : "已下发，未确认")
+            flash(fresh.ready ? "无障碍已开启，飞鼠可用" : "已下发，车机未确认")
+        } catch {
+            opLog.add("开启车机无障碍失败", detail: error.localizedDescription, ok: false)
+            flash(error.localizedDescription)
+            await loadA11y()
+        }
+    }
+
+    private func a11yLoadFailed(_ error: Error) {
+        a11y = nil
+        flash(error.localizedDescription)
+    }
+
     private var toastBar: some View {
         Group {
             if let toast {
@@ -501,6 +621,7 @@ struct AdbToolView: View {
         Quick(id: "screen", title: "熄屏 / 点亮", sub: "KEYCODE", icon: "moon.zzz"),
         Quick(id: "density", title: "屏幕密度", sub: "DPI", icon: "textformat.size"),
         Quick(id: "settings", title: "打开设置", sub: "车机 / 系统", icon: "gearshape"),
+        Quick(id: "a11y", title: "车机无障碍", sub: "飞鼠就绪", icon: "accessibility"),
         Quick(id: "shortcuts", title: "快捷指令", sub: "本地管理", icon: "bolt.horizontal")
     ]
 }
@@ -519,7 +640,7 @@ struct AdbHelpSheet: View {
                     Text("截图走 screencap，安装走 pm install，均为 root 级 ADB 能力。")
                 }
                 Section("边界") {
-                    Text("ADB 不支持相对位移鼠标。本工具不提供飞鼠；飞鼠请走工具页的 CarLink 通道。")
+                    Text("ADB 不支持相对位移鼠标。但「车机无障碍」这一项能把车机端 CarLink 的遥控服务打开，开了之后工具页的飞鼠就能用。")
                 }
             }
             .navigationTitle("ADB 工具说明")
