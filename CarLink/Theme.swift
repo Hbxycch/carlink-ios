@@ -90,6 +90,32 @@ enum CL {
             ? UIColor(white: 0.62, alpha: 1)
             : UIColor(red: 0.537, green: 0.529, blue: 0.502, alpha: 1)
     })
+
+    /// 触摸板描边（设计稿：浅色用深墨绿 #305445，深色换亮薄荷保证可见）
+    static let padEdge = Color(uiColor: UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 0.24, green: 0.79, blue: 0.60, alpha: 1)
+            : UIColor(red: 0.188, green: 0.329, blue: 0.271, alpha: 1)
+    })
+
+    /// 滚动条轨道底色（设计稿：浅色 #D9E0DA，深色用半透明白）
+    static let barTrack = Color(uiColor: UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(white: 1, alpha: 0.13)
+            : UIColor(red: 0.851, green: 0.878, blue: 0.855, alpha: 1)
+    })
+
+    /// 飞鼠页底色（设计稿浅色 #F3F4EF，深色沿用黑）
+    static let padPage = Color(uiColor: UIColor { tc in
+        tc.userInterfaceStyle == .dark ? .black : UIColor(red: 0.953, green: 0.957, blue: 0.937, alpha: 1)
+    })
+
+    /// 飞鼠触摸板底色（设计稿浅色 #FEFDF6 暖白，深色用卡片色）
+    static let padFill = Color(uiColor: UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1)
+            : UIColor(red: 0.996, green: 0.992, blue: 0.965, alpha: 1)
+    })
 }
 
 // MARK: - 「✓ 已在本地」胶囊（设计图 .acts .ok / .pacts）

@@ -34,19 +34,21 @@ struct AirMouseView: View {
     @State private var showKeyboard = false
     @State private var showPowerConfirm = false
 
-    // 触摸板手势状态
+    /// 触摸板手势状态
     @State private var pressStart: Date?
     @State private var lastPoint: CGPoint = .zero
     @State private var moved = false
     @State private var dragging = false
     @State private var pendingTap: Task<Void, Never>?
+    /// 中央提示是否已被淡出（第一次滑动后隐藏，免得一直挡着手）
+    @State private var padHintFaded = false
 
     /// 按键面板是否浮在触摸板上
     @State private var showPadKeys = false
 
     // 滚动条
-    @State private var scrollAcc: CGFloat = 0
-    @State private var lastScrollY: CGFloat = 0
+    @State private var vDragActive = false
+    @State private var vDragLast: CGFloat = 0
 
     // 横向拖动条（左右滑动 = 拖动电视画面）
     @State private var hDragActive = false
@@ -60,6 +62,9 @@ struct AirMouseView: View {
 
     /// 手机 1pt → 电视多少像素（电视端再乘自己的灵敏度）
     private let gain: CGFloat = 2.2
+
+    /// 竖条与横条统一粗细（设计稿：竖条宽 = 横条高）
+    private static let barThickness: CGFloat = 46
 
     var body: some View {
         VStack(spacing: 10) {
@@ -75,7 +80,7 @@ struct AirMouseView: View {
         .padding(.horizontal, 14)
         .padding(.top, 4)
         .padding(.bottom, 10)
-        .background(CL.page)
+        .background(CL.padPage)
         .navigationTitle("飞鼠")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -141,14 +146,21 @@ struct AirMouseView: View {
             ZStack {
                 // 手势只挂在背景层：按键面板浮在上面时，按钮优先响应，滑动依然透传
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(CL.card)
+                    .fill(CL.padFill)
                     .overlay(
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(CL.line, lineWidth: 0.8)
+                            .stroke(CL.padEdge, lineWidth: 2)
                     )
                     .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
                     .contentShape(Rectangle())
                     .gesture(padGesture)
+
+                // 居中提示：图标 + 两行说明
+                if !showPadKeys && !gyroOn {
+                    padHint
+                        .opacity(padHintFaded ? 0 : 1)
+                        .animation(.easeOut(duration: 0.25), value: padHintFaded)
+                }
 
                 if showPadKeys {
                     padKeys(size: geo.size)
@@ -170,6 +182,23 @@ struct AirMouseView: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// 触摸板中央的占位提示：手型图标 + 两行灰色说明
+    private var padHint: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "hand.tap")
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(Color.secondary.opacity(0.55))
+            VStack(spacing: 2) {
+                Text("单指移动光标 · 点击触发点击")
+                Text("双指触控操作")
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(Color.secondary.opacity(0.75))
+            .multilineTextAlignment(.center)
+        }
+        .allowsHitTesting(false)
     }
 
     /// 浮在触摸板上的按键面板：方向键圆盘 + 中心 OK + 陀螺仪开关
@@ -250,79 +279,107 @@ struct AirMouseView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: 右侧竖条（上下滑动 · 拖动屏幕）
+    //
+    // 车机端 dragMove(dx, dy) 支持纵向（InputService 里 ny = clampY(dragY + dy*sens)），
+    // 所以竖条能真正上下拖动画面，和底部横条是同一条 continueStroke 通道。
+    //
+    // 顶部的双箭头是滚轮快捷键：点一下 = 滚一格（保留原来的滚动能力），
+    // 拖条身 = 上下拖动屏幕。竖条与底部横条同宽同高（都 46pt），视觉对称。
+
     private var scrollBar: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "chevron.up")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.tertiary)
-                .padding(.top, 8)
-            Spacer()
-            RoundedRectangle(cornerRadius: 3)
-                .fill(CL.blue.opacity(0.35))
-                .frame(width: 5, height: 54)
-            Spacer()
-            Image(systemName: "chevron.down")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.tertiary)
-                .padding(.bottom, 8)
-        }
-        .frame(width: 46)
-        .frame(maxHeight: .infinity)
-        .background(
+        ZStack {
+            // 拖动手势挂底层：上面的 chevron 按钮才能正常点
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(CL.card)
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(CL.line, lineWidth: 0.8))
-        )
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 1)
-                .onChanged { v in
-                    let d = v.translation.height - lastScrollY
-                    lastScrollY = v.translation.height
-                    scrollAcc += d
-                    let whole = Int((scrollAcc / 20).rounded(.towardZero))
-                    if whole != 0 {
-                        scrollAcc -= CGFloat(whole) * 20
-                        // 手指向下拖 = 内容向上回看，所以取反
-                        mouse.send(.scroll, arg: -whole)
+                .fill(vDragActive ? CL.blueBg : CL.barTrack)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(vDragActive ? CL.blue.opacity(0.35) : .clear, lineWidth: 0.8)
+                )
+                .contentShape(Rectangle())
+                .gesture(verticalDragGesture)
+
+            VStack(spacing: 0) {
+                // 滚轮快捷键：上/下各一个
+                VStack(spacing: 2) {
+                    Button { scrollBy(1) } label: {
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(width: 30, height: 20)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.primary.opacity(0.72))
+
+                    Button { scrollBy(-1) } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(width: 30, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.primary.opacity(0.72))
                 }
-                .onEnded { _ in
-                    lastScrollY = 0
-                    scrollAcc = 0
-                }
-        )
+                .padding(.top, 10)
+
+                Spacer(minLength: 8)
+
+                // 竖排文字：每字正立，自上而下
+                verticalText("上下滑动")
+                Text("·")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.primary.opacity(0.4))
+                    .padding(.vertical, 4)
+                verticalText("拖动屏幕")
+
+                Spacer(minLength: 8)
+            }
+            .frame(width: Self.barThickness)
+            .allowsHitTesting(true)
+        }
+        .frame(width: Self.barThickness)
+        .frame(maxHeight: .infinity)
     }
 
-    // MARK: 横向拖动条
-    //
-    // 车机端 scroll 只吃纵向量，横向平移画面要走 continueStroke 连续手势：
-    // 按下 dragStart → 横向 dragMove(dx) → 松手 dragEnd。
-    // 所以这条是「按住往左/右拖」，不是滚动条。
+    /// 竖排中文：每个字正立，自上而下排列（不是整块旋转）
+    private func verticalText(_ s: String) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(s), id: \.self) { ch in
+                Text(String(ch))
+                    .font(.system(size: 12, weight: .medium))
+            }
+        }
+        .foregroundStyle(Color.primary.opacity(0.72))
+    }
+
+    /// 滚一格
+    private func scrollBy(_ notches: Int) {
+        mouse.send(.scroll, arg: notches)
+    }
+
+    // MARK: 底部横条（左右滑动 · 拖动屏幕）
 
     private var horizontalBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrow.left.and.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(hDragActive ? CL.blue : Color.secondary)
-            Text("左右滑动 · 拖动屏幕")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(hDragActive ? CL.blue : Color.secondary)
             Spacer(minLength: 0)
-            Text(hDragActive ? "拖动中" : "按住拖动")
-                .font(.system(size: 9.5))
-                .foregroundStyle(Color.secondary.opacity(0.7))
+            Image(systemName: "arrow.left.and.right")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(hDragActive ? CL.blue : Color.primary.opacity(0.78))
+            Text(hDragActive ? "左右滑动 · 拖动中" : "左右滑动 · 拖动屏幕")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(hDragActive ? CL.blue : Color.primary.opacity(0.78))
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 14)
+        .frame(height: Self.barThickness)
+        .frame(maxWidth: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(hDragActive ? CL.blueBg : CL.card)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(hDragActive ? CL.blueBg : CL.barTrack)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(hDragActive ? CL.blue.opacity(0.35) : CL.line, lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(hDragActive ? CL.blue.opacity(0.35) : .clear, lineWidth: 0.8)
         )
         .contentShape(Rectangle())
         .gesture(horizontalDragGesture)
@@ -350,6 +407,29 @@ struct AirMouseView: View {
             }
     }
 
+    /// 竖条手势：上下拖 = 上下拖动屏幕（continueStroke 连续手势，与横条同一条通道）
+    private var verticalDragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if !vDragActive {
+                    vDragActive = true
+                    vDragLast = 0
+                    mouse.send(.dragStart)
+                }
+                let delta = v.translation.height - vDragLast
+                vDragLast = v.translation.height
+                let dy = Int((delta * gain).rounded())
+                if dy != 0 { mouse.send(.dragMove, dx: 0, dy: dy) }
+            }
+            .onEnded { _ in
+                if vDragActive {
+                    vDragActive = false
+                    mouse.send(.dragEnd)
+                }
+                vDragLast = 0
+            }
+    }
+
     // MARK: 触摸板手势
 
     private var padGesture: some Gesture {
@@ -366,6 +446,8 @@ struct AirMouseView: View {
                 if abs(dx) > 0.6 || abs(dy) > 0.6 {
                     lastPoint = v.location
                     if hypot(v.translation.width, v.translation.height) > 5 { moved = true }
+                    // 滑过一次就把中央提示淡掉，别一直挡着画面
+                    if moved && !padHintFaded { padHintFaded = true }
                     let held = Date().timeIntervalSince(pressStart ?? Date())
                     // 按住超过 0.45s 再移动 = 拖动对象（不是移光标）
                     if !dragging, held > 0.45 {
